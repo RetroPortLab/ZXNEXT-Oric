@@ -1,0 +1,61 @@
+# ZXNEXT-Oric v0.1
+
+An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
+
+## What's new
+
+**v0.1: first version**
+- Oric Atmos, Oric-1 and Pravetz 8D, with 64 KB of memory.
+- Tapes (`.tap`): loaded in a moment (fast or ultra fast), or in real time as from a cassette. `CLOAD""` is typed for you.
+- The Microdisc disk drive (drives A and B, `.dsk` images).
+- Snapshots (`.sna`) and four save state slots for each game, kept on the SD card.
+- Picture over HDMI (720p or 480p), VGA or 15 kHz RGB, with sound over HDMI and the Next's audio out.
+- The Next's keyboard or a PS/2 keyboard; Atari joysticks or Mega Drive pads, working as the IJK or PASE joystick interface, with any pad button able to press a key.
+
+## Installing
+
+1. Copy the `machines` and `oric` folders from this zip to the root of your Next's SD card. The `oric` folder holds the Oric's ROMs: keep them there.
+2. Put your tapes, disks and snapshots anywhere on the card (an `oric` folder is a good place).
+3. Choose **Oric** from the Next's cores menu.
+
+SD cards can be FAT32 or exFAT. The menu's file list shows both cards, and any extra partitions on the first card, at the top of each card.
+
+Disk images must be in the EDSK format (the same as the MiSTer Oric core uses), even though their name ends in `.dsk`. Older Oric `.dsk` files (MFM_DISK) need converting first.
+
+## Using it
+
+**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button.
+
+**Main menu:**
+- **Tape:** choose a `.tap` file. The Oric resets and loads it. Press left to take the tape out.
+- **Disk A, Disk B:** choose a `.dsk` image. A disk in drive A starts the Oric again so it boots from it. Press left to eject.
+- **Snapshot:** choose a `.sna` file to carry on from where it was saved.
+- **Save state / Load state:** left and right choose the slot (1 to 4), Enter saves or loads it. A tape, disk or snapshot must be loaded first. The save states are kept in `\oric\saves` on the SD card.
+- **Reset the Oric**
+- **Machine:** the model (Oric Atmos, Oric-1, Pravetz 8D), how tapes load (fast, ultra fast or real time), tape autorun, the tape's sound, rewind the tape, the disk controller (automatic, off or on), and whether disks can be written to.
+- **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, the Fire button (press Enter, then the pad button you want), and a key for each other pad button (press Enter, then the key; left clears it). Default buttons puts them back: B is Fire, C is Space, A is Return.
+- **Picture:** HDMI at 720p or 480p, the picture's shape at 720p (TV 4:3 or sharp, square pixels), scanlines, and the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB).
+- **Sound:** mono or stereo (ABC or ACB, how the three sound channels are spread), a low-pass filter for a softer sound, and HDMI sound on or off.
+- **At start:** the last game (the core loads your last tape or snapshot, and your disks, when it starts) or BASIC.
+
+The core remembers your settings, tapes and disks for next time.
+
+**Keys on the Next's keyboard:**
+- CAPS SHIFT is SHIFT, SYMBOL SHIFT is CTRL, GRAPH is FUNCT, EDIT is ESC, BREAK is the Oric's break (NMI).
+- INV VIDEO is `-` and TRUE VIDEO is `=`.
+- EXTEND + V, B, N, M give `/`, `\`, `[` and `]`.
+
+**On a PS/2 keyboard:** Alt is FUNCT, F10 is break (NMI), F11 resets the Oric. F1 to F4 save a state in slots 1 to 4 and F5 to F8 load it.
+
+**The Next's buttons:** Drive opens the menu, NMI is the Oric's break, Reset resets the Oric (hold it for two seconds to go back to the Next).
+
+## Credits
+
+- Ported to the ZX Spectrum Next by **Tyke** (Retro Port Lab)
+- Oric core for MiSTer by rampa, ported to MiSTer by Sorgelig, with tape, snapshot and save state work by the Oric_MiSTer team (Ron Rodritty, Fernando Mosquera, Subcritical, ManuFerHi, Chema Enguita, SiliceBit, ZXMarce, Ramon Martinez, Slingshot)
+- 6502 CPU (T65) by Daniel Wallner and others
+- FatFs by ChaN
+- PicoRV32 by Claire Xenia Wolf
+- HDMI transmitter from hdl-util/hdmi by Sameer Puri
+
+Licence: GPL v3.
