@@ -57,5 +57,6 @@ The core remembers your settings, tapes and disks for next time.
 - FatFs by ChaN
 - PicoRV32 by Claire Xenia Wolf
 - HDMI transmitter from hdl-util/hdmi by Sameer Puri
+- Cores-screen picture from a photo of a real Oric-1 supplied by Tyke
 
 Licence: GPL v3.
