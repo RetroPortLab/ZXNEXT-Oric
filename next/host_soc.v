@@ -40,6 +40,7 @@
 //   0x26 W  [1:0] drive, [8] read only: the image (size: 0x27) is mounted
 //   0x27 W  the image's size in bytes (0 = none)
 //   0x28 R  core_status3
+//   0x29 W  a sector request's result, before its ack ends (rtl/wd1793.sv's sd_res)
 //   0x2A W  [1:0] pull {SDA, SCL} low;  R  [1:0] {SDA, SCL}: the Next's RTC (I2C)
 //
 // GPL-3.0
@@ -109,6 +110,7 @@ module host_soc #(
 	input       [3:0] blk_wr,
 	input     [127:0] blk_lba,       // 32 bits a drive
 	output      [3:0] blk_ack,
+	output reg [31:0] blk_res = 0,   // a sector request's result (rtl/wd1793.sv)
 	output reg  [8:0] buff_addr = 0,
 	output reg  [7:0] buff_dout = 0,
 	output reg        buff_wr = 0,
@@ -367,6 +369,7 @@ always @(posedge clk) begin
 				6'h25: begin buff_dout <= mem_wdata[7:0]; buff_wr <= 1; buff_step <= 1; end
 				6'h26: begin img_readonly <= mem_wdata[8]; img_mounted <= 4'd1 << mem_wdata[1:0]; end
 				6'h27: img_size <= mem_wdata;
+				6'h29: blk_res <= mem_wdata;
 				6'h2A: i2c_low <= mem_wdata[1:0];
 				default: ;
 			endcase

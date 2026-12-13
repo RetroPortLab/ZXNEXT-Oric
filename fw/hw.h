@@ -36,7 +36,12 @@
 #define KEY         REG(0x20)   // [9] pressed, [8] E0, [7:0] PS/2 set 2 code
 #define BLK_REQ     REG(0x22)   // [11:8] write, [3:0] read: a bit per drive
 #define BLK_SEL     REG(0x23)   // [1:0] drive, [8] ack
-#define BLK_LBA     REG(0x24)
+#define BLK_LBA     REG(0x24)   // a 512-byte block, or with BLK_SECTOR: [16] side, [15:8] track, [7:0] sector (rtl/wd1793.sv)
+#define BLK_SECTOR  (1u << 31)
+#define BLK_NTH     (1u << 18)  // the n-th ID on the track, n in [7:0]
+#define BLK_2ND     (1u << 17)  // the second 512 bytes of a 1024-byte sector
+#define BLK_RES     REG(0x29)   // a sector request's result: BLK_FOUND, [25:24] size code, its ID's [23:16] track, [15:8] side, [7:0] sector
+#define BLK_FOUND   (1u << 31)
 #define BLK_DATA    REG(0x25)   // a byte in / out of the drive's buffer
 #define IMG_MOUNT   REG(0x26)   // [1:0] drive, [8] read only (size first)
 #define IMG_SIZE    REG(0x27)

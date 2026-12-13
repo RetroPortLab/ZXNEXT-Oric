@@ -22,11 +22,27 @@
 //
 //============================================================================
 
-module wd1793 #(parameter RWMODE=0, EDSK=1)
+// NEXTOric 0.3: the image's layout is the firmware's business.  MiSTer's
+// version reads the whole image when it is mounted and keeps a table of its
+// sectors (three and a half block RAMs a drive, 1992 sectors at most, EDSK
+// only).  Here a command asks the control CPU (fw/disks.c) for a sector by
+// its track, side and number; the sector's bytes come into the buffer from
+// its start, and sd_res says whether it is there, its size and its ID.  So
+// any image the firmware can read will do, of any number of sectors.
+//
+// sd_lba, the request:
+//   [31] 1 (a sector request; the Pravetz 8D's controller asks for plain blocks)
+//   [18] 1: the sector is the n-th ID on the track (READ ADDRESS), n in [7:0]
+//   [17] the second 512 bytes of a 1024 byte sector
+//   [16] side, [15:8] track, [7:0] sector
+// sd_res, steady from before sd_ack falls until the next request:
+//   [31] found, [25:24] size code, [23:16] [15:8] [7:0] the ID's track, side, sector
+
+module wd1793
 (
 	input        clk_sys,     // sys clock
 	input        ce,          // ce at CPU clock rate
-	input        reset,	     // async reset
+	input        reset,
 	input        io_en,
 	input        rd,          // i/o read
 	input        wr,          // i/o write
@@ -38,130 +54,21 @@ module wd1793 #(parameter RWMODE=0, EDSK=1)
 	output       busy,
 
 	input        wp,          // write protect
-
-	input  [2:0] size_code,
-	input        layout,      // 0 = Track-Side-Sector, 1 - Side-Track-Sector
 	input        side,
 	input        ready,
 
-	// SD access (RWMODE == 1)
-	input        img_mounted, // signaling that new image has been mounted
-	input [19:0] img_size,    // size of image in bytes. 1MB MAX!
-	output       prepare,
-	output[31:0] sd_lba,
-	output reg   sd_rd,
-	output reg   sd_wr,
+	// the control CPU
+	output       prepare,     // a sector is on its way
+	output reg [31:0] sd_lba = 0,
+	output reg   sd_rd = 0,
+	output reg   sd_wr = 0,
 	input        sd_ack,
+	input [31:0] sd_res,
 	input  [8:0] sd_buff_addr,
 	input  [7:0] sd_buff_dout,
 	output [7:0] sd_buff_din,
-	input        sd_buff_wr,
-
-	// RAM access (RWMODE == 0)
-	input        input_active,
-	input [19:0] input_addr,
-	input  [7:0] input_data,
-	input        input_wr,
-	output[19:0] buff_addr,	  // buffer RAM address
-	output       buff_read,	  // buffer RAM read enable
-	input  [7:0] buff_din     // buffer RAM data input
+	input        sd_buff_wr
 );
-
-// Possible track configs:
-// 0: 26 x 128  = 3.3KB
-// 1: 16 x 256  = 4.0KB
-// 2:  9 x 512  = 4.5KB
-// 3:  5 x 1024 = 5.0KB
-// 4: 10 x 512  = 5.0KB
-
-assign dout      = q;
-assign drq       = s_drq;
-assign busy      = s_busy;
-assign intrq     = s_intrq;
-assign sd_lba    = scan_active ? scan_addr[19:9] : buff_a[19:9] + sd_block;
-assign prepare   = EDSK ? scan_active : img_mounted;
-assign buff_addr = {buff_a[19:9], 9'd0} + byte_addr;
-assign buff_read = ((addr == A_DATA) && buff_rd);
-
-reg   [7:0] sectors_per_track, edsk_spt = 0;
-wire [10:0] sector_size = 11'd128 << wd_size_code;
-reg  [10:0] byte_addr;
-reg  [19:0] buff_a;
-reg   [1:0] wd_size_code;
-
-wire  [7:0] buff_dout;
-reg   [1:0] sd_block = 0;
-reg         format;
-// (NEXTOric: buff_wr and spt_addr declared here, not inside the generate
-// blocks below: they are also used outside them, which Quartus allows and
-// Vivado and other tools do not)
-reg       buff_wr = 0;
-reg [7:0] spt_addr = 0;
-
-generate
-	if(RWMODE) begin
-		wd1793_dpram sbuf
-		(
-			.clock(clk_sys),
-
-			.address_a({sd_block, sd_buff_addr}),
-			.data_a(sd_buff_dout),
-			.wren_a(sd_buff_wr & sd_ack),
-			.q_a(sd_buff_din),
-
-         .address_b(scan_active ? img_size[19] ? scan_addr[9:0] : scan_addr[8:0] : byte_addr),
-	  	   .data_b(format ? 8'd0 : din),
-			.wren_b(wre & buff_wr & (addr == A_DATA) & ~scan_active),
-			.q_b(buff_dout)
-		);
-	end else begin
-		assign buff_dout   = 0;
-		assign sd_buff_din = 0;
-	end
-endgenerate
-
-reg         var_size  = 0;
-reg  [19:0] disk_size;
-reg         layout_r;
-wire [19:0] hs  = (layout_r & side) ? disk_size >> 1 : 20'd0;
-wire  [7:0] dts = {disk_track[6:0], side} >> layout_r;
-always @(posedge clk_sys) begin
-	case({var_size,size_code})
-				0: buff_a <= hs + {{1'b0, dts, 4'b0000} + {dts, 3'b000} + {dts, 1'b0} + wdreg_sector - 1'd1,  7'd0};
-				1: buff_a <= hs + {{dts, 4'b0000}                                     + wdreg_sector - 1'd1,  8'd0};
-				2: buff_a <= hs + {{dts, 3'b000}  + dts                               + wdreg_sector - 1'd1,  9'd0};
-				3: buff_a <= hs + {{dts, 2'b00}   + dts                               + wdreg_sector - 1'd1, 10'd0};
-				4: buff_a <= hs + {{dts, 3'b000}  +{dts, 1'b0}                        + wdreg_sector - 1'd1,  9'd0};
-		default: buff_a <= edsk_offset;
-	endcase
-	case({var_size,size_code})
-				0: sectors_per_track <= 26;
-				1: sectors_per_track <= 16;
-				2: sectors_per_track <= 9;
-				3: sectors_per_track <= 5;
-				4: sectors_per_track <= 10;
-		default: sectors_per_track <= edsk_spt;
-	endcase
-	case({var_size,size_code})
-				0: wd_size_code <= 0;
-				1: wd_size_code <= 1;
-				2: wd_size_code <= 2;
-				3: wd_size_code <= 3;
-				4: wd_size_code <= 2;
-		default: wd_size_code <= edsk_sizecode;
-	endcase
-end
-
-reg   [1:0] blk_size;
-always @* begin
-	case(wd_size_code)
-		0: blk_size = 0;
-		1: blk_size = 0;
-		2: blk_size = buff_a[8:0] ? 2'd1 : 2'd0;
-		3: blk_size = buff_a[8:0] ? 2'd2 : 2'd1;
-	endcase
-end
-
 
 // Register addresses
 localparam A_COMMAND         = 0;
@@ -170,13 +77,28 @@ localparam A_TRACK           = 1;
 localparam A_SECTOR          = 2;
 localparam A_DATA            = 3;
 
+reg         sd_block = 0;
+reg         sd_busy = 0;
+reg         buff_wr = 0;
+reg         buff_rd = 0;
+reg         rw_type = 0;                 // a sector command (else READ ADDRESS)
+reg   [7:0] ra_idx = 0;                  // READ ADDRESS: which of the track's IDs comes by next
+reg         blk_max = 0;                 // the sector is in two 512 byte blocks
+reg   [7:0] disk_track = 0;              // "real" heads position
+reg  [10:0] byte_addr = 0;
+wire        rde = rd & io_en;
+wire        wre = wr & io_en;
+
+wire        res_found = sd_res[31];
+wire  [1:0] res_size  = sd_res[25:24];
+wire [10:0] res_len   = 11'd128 << res_size;
+
 // States
 typedef enum 
 {
 	STATE_IDLE,
 
 	STATE_SEARCH,
-	STATE_SEARCH_1,
 
 	STATE_WAIT_READ,
 	STATE_WAIT_READ_1,
@@ -185,7 +107,6 @@ typedef enum
 	STATE_READ,
 	STATE_READ_1,
 	STATE_READ_2,
-	STATE_READ_3,
 
 	STATE_WAIT_WRITE,
 	STATE_WAIT_WRITE_1,
@@ -201,9 +122,14 @@ typedef enum
 	STATE_ENDCOMMAND
 } io_state_t;
 
+io_state_t  state = STATE_IDLE;
+reg         step_direction; // last step direction
+reg         side_r = 0;     // the side, as it was when the command came
+reg  [10:0] data_length;    // this many bytes to transfer during read/write ops
+reg  [15:0] wd_timer = 0;
 
 // common status bits
-wire        s_readonly = (wp | !RWMODE);
+wire        s_readonly = wp;
 reg			s_crcerr;
 reg			s_headloaded, s_seekerr, s_index;  // mode 1
 reg			s_lostdata, s_wrfault; 			     // mode 2,3
@@ -227,23 +153,42 @@ wire  [7:0] wdreg_status = cmd_mode == 0 ?
 	{~ready, s_readonly & s_wpe, s_headloaded, s_seekerr | ~ready, s_crcerr, !disk_track, s_index, s_busy}:
 	{~ready, s_readonly & s_wpe, s_wrfault,    s_seekerr | ~ready, s_crcerr, s_lostdata,  s_drq,   s_busy};
 
-reg   [7:0] read_addr[6];
 reg   [7:0] q;
+assign drq     = s_drq;
+assign busy    = s_busy;
+assign intrq   = s_intrq;
+assign dout    = q;
+assign prepare = sd_busy;
+// (taken when a request is made, so it holds still whatever the 6502 does to
+// the registers after a force interrupt: a write must not change its place)
+wire [31:0] request = {1'b1, 12'd0, ~rw_type, sd_block, side_r, disk_track, rw_type ? wdreg_sector : ra_idx};
+
+// the sector: the control CPU's side, and the 6502's
+wire  [7:0] buff_dout;
+wd1793_dpram sbuf
+(
+	.clock(clk_sys),
+
+	.address_a({1'b0, sd_lba[17], sd_buff_addr}),
+	.data_a(sd_buff_dout),
+	.wren_a(sd_buff_wr & sd_ack),
+	.q_a(sd_buff_din),
+
+	.address_b(byte_addr),
+	.data_b(din),
+	.wren_b(wre & buff_wr & (addr == A_DATA)),
+	.q_b(buff_dout)
+);
+
+reg   [7:0] read_addr[6];
 always @* begin
 	case (addr)
 		A_STATUS: q = wdreg_status;
 		A_TRACK:  q = wdreg_track;
 		A_SECTOR: q = wdreg_sector;
-		A_DATA:   q = (state == STATE_IDLE) ? wdreg_data : buff_rd ? (RWMODE ? buff_dout : buff_din) : read_addr[byte_addr[2:0]];
+		A_DATA:   q = (state == STATE_IDLE) ? wdreg_data : buff_rd ? buff_dout : read_addr[byte_addr[2:0]];
 	endcase
 end
-
-reg         buff_rd;
-reg         step_direction; // last step direction
-
-reg   [7:0] disk_track;		 // "real" heads position
-reg  [10:0]	data_length;	 // this many bytes to transfer during read/write ops
-io_state_t  state = STATE_IDLE;
 
 // Reusable expressions
 wire  [7:0] next_track  = (din[6] ? din[5] : step_direction) ? disk_track - 1'd1 : disk_track + 1'd1;
@@ -252,7 +197,6 @@ wire [10:0]	next_length = data_length - 1'b1;
 // Watchdog
 reg         watchdog_set;
 wire        watchdog_bark = (wd_timer == 0);
-reg  [15:0] wd_timer;
 always @(posedge clk_sys) begin
 	if(ce) begin
 		if(watchdog_set) wd_timer <= 4096;
@@ -271,52 +215,20 @@ always @(posedge clk_sys) begin
 	end
 end
 
-wire        rde = rd & io_en;
-wire        wre = wr & io_en;
 always @(posedge clk_sys) begin
 	reg old_wr, old_rd;
 
 	reg [2:0] cur_addr;
 	reg       read_data;
 	reg       write_data;
-	reg       rw_type;
 	integer   wait_time;
 	reg [3:0] read_timer;
 	reg [9:0] seektimer;
-	reg [7:0] ra_sector;
 	reg       multisector;
 	reg       write;
 	reg [5:0] ack;
-	reg       sd_busy;
-	reg       old_mounted;
-	reg [3:0] scan_state;
-	reg [1:0] scan_cnt;
-	reg [1:0] blk_max;
 
-	if(RWMODE) begin
-		old_mounted <= img_mounted;
-		if(old_mounted && ~img_mounted) begin
-			if(EDSK) begin
-				scan_active<= 1;
-				scan_addr  <= 0;
-				scan_state <= 0;
-				scan_wr    <= 0;
-				sd_block   <= 0;
-			end
-			disk_size <= img_size[19:0];
-			layout_r  <= layout;
-		end
-	end else begin
-		scan_active <= input_active;
-		scan_addr   <= input_addr;
-		scan_wr     <= input_wr;
-		if(scan_active & ~input_active) begin
-			disk_size <= input_addr + 1'd1;
-			layout_r  <= layout;
-		end
-	end
-
-	if(reset & ~scan_active) begin
+	if(reset) begin
 		read_data <= 0;
 		write_data <= 0;
 		multisector <= 0;
@@ -328,7 +240,7 @@ always @(posedge clk_sys) begin
 		data_length <= 0;
 		byte_addr <=0;
 		buff_rd <= 0;
-		if(RWMODE) buff_wr <= 0;
+		buff_wr <= 0;
 		state <= STATE_IDLE;
 		cmd_mode <= 0;
 		s_wpe <= 1;
@@ -338,44 +250,12 @@ always @(posedge clk_sys) begin
 		watchdog_set <= 0;
 		seektimer <= 'h3FF;
 		{ack, sd_wr, sd_rd, sd_busy} <= 0;
-		ra_sector <= 1;
+		ra_idx <= 0;
 	end else if(ce) begin
 
 		ack <= {ack[4:0], sd_ack};
 		if(ack[5:4] == 'b01) {sd_rd,sd_wr} <= 0;
 		if(ack[5:4] == 'b10) sd_busy <= 0;
-
-		if(RWMODE & scan_active) begin
-			if(scan_addr >= img_size) scan_active <= 0;
-			else begin
-				case(scan_state)
-					0:	begin
-							sd_rd   <= 1;
-							sd_busy <= 1;
-							scan_wr <= 0;
-							scan_state <= 1;
-						end
-					1: if(!sd_busy) begin
-							scan_wr    <= 1;
-							scan_cnt   <= 1;
-							scan_state <= 2;
-						end
-					2: begin
-							scan_cnt <= scan_cnt + 1'd1;
-							if(!scan_cnt) begin
-								scan_wr <= ~scan_wr;
-								if(scan_wr) begin
-									scan_addr <= scan_addr + 1'b1;
-									if(&scan_addr[8:0]) begin
-										scan_active <= var_size;
-										scan_state  <= 0;
-									end
-								end
-							end
-						end
-				endcase
-			end
-		end
 
 		old_wr <=wre;
 		old_rd <=rde;
@@ -402,70 +282,51 @@ always @(posedge clk_sys) begin
 						state <= STATE_ENDCOMMAND;
 					end else begin
 						seektimer <= seektimer - 1'b1;
-						if(!seektimer) begin
-							byte_addr <= 0;
-							if(var_size) begin
-								if(~format) edsk_addr <= edsk_start;
-								if(EDSK) spt_addr  <= (side ? spt_size>>1 : 8'd0) + disk_track;
-								state     <= STATE_SEARCH_1;
-							end else begin
-								if(!wdreg_sector || (wdreg_sector > sectors_per_track)) begin
-									if(~format) s_seekerr <= 1;
-									state <= STATE_ENDCOMMAND;
-								end else begin
-									state <= rw_type ? STATE_WAIT_READ : STATE_READ;
-								end
-							end
-						end
+						if(!seektimer) state <= STATE_WAIT_READ;
 					end
 				end
-			STATE_SEARCH_1:
-				begin
-					if(rw_type & (edsk_track == disk_track) &
-									 (edsk_side == side) &
-									 (format | (edsk_sector == wdreg_sector))) begin
-						state <= STATE_WAIT_READ;
-					end
-					else
-					if(~rw_type & (edsk_track == disk_track) &
-									  (edsk_side == side)) begin
-						read_addr[0] <= edsk_trackf;
-						read_addr[1] <= edsk_sidef;
-						read_addr[2] <= edsk_sector;
-						read_addr[3] <= edsk_sizecode;
-						state        <= STATE_READ;
-					end
-					else
-					if(edsk_next == edsk_start) begin
-						if(~format) s_seekerr <= 1;
-						state <= STATE_ENDCOMMAND;
-					end
-					else
-					begin
-						edsk_addr <= edsk_next;
-					end
-				end
-			// read before write in case if sector not aligned or smaller than 512b
+			// ask for the sector (for a write too: is it there, and how long is it)
 			STATE_WAIT_READ:
 				begin
-					data_length <= sector_size;
-					byte_addr   <= buff_a[8:0];
-					blk_max     <= blk_size;
-					sd_block    <= 0;
-					state       <= RWMODE ? STATE_WAIT_READ_1 : write ? STATE_WRITE : STATE_READ;
+					// (a request given up by a force interrupt may still be out)
+					byte_addr <= 0;
+					sd_block  <= 0;
+					blk_max   <= 0;
+					if(!sd_busy) state <= STATE_WAIT_READ_1;
 				end
 			STATE_WAIT_READ_1:
 				begin
 					sd_busy <= 1;
 					sd_rd   <= 1;
+					sd_lba  <= request;
 					state   <= STATE_WAIT_READ_2;
 				end
 			STATE_WAIT_READ_2:
 				begin
 					if(!sd_busy) begin
-						sd_block <= sd_block + 1'd1;
-						state <= write ? STATE_WRITE : STATE_READ;
-						if(sd_block < blk_max) state <= STATE_WAIT_READ_1;
+						if(!res_found) begin
+							s_seekerr <= 1;
+							state <= STATE_ENDCOMMAND;
+						end else if(!rw_type) begin
+							read_addr[0] <= sd_res[23:16];
+							read_addr[1] <= sd_res[15:8];
+							read_addr[2] <= sd_res[7:0];
+							read_addr[3] <= {6'd0, res_size};
+							read_addr[4] <= 0;
+							read_addr[5] <= 0;
+							data_length  <= 6;
+							ra_idx       <= ra_idx + 1'd1;
+							state        <= STATE_READ;
+						end else begin
+							data_length <= res_len;
+							blk_max     <= &res_size;
+							if(&res_size & ~sd_block) begin
+								sd_block <= 1;
+								state    <= STATE_WAIT_READ_1;
+							end else begin
+								state    <= write ? STATE_WRITE : STATE_READ;
+							end
+						end
 					end
 				end
 
@@ -523,26 +384,24 @@ always @(posedge clk_sys) begin
 				begin
 					sd_busy <= 1;
 					sd_wr   <= 1;
+					sd_lba  <= request;
 					state   <= STATE_WAIT_WRITE_2;
 				end
 			STATE_WAIT_WRITE_2:
 				begin
 					if(!sd_busy) begin
-						sd_block <= sd_block + 1'd1;
-						if(sd_block < blk_max) state <= STATE_WAIT_WRITE_1;
-						else begin
-							if(format && var_size && !edsk_next) begin
-								state <= STATE_ENDCOMMAND;
-							end else if(multisector) begin
-								edsk_addr <= edsk_next;
-								wdreg_sector <= wdreg_sector + 1'b1;
-								state <= STATE_SEARCH;
-							end else begin
-								state <= STATE_ENDCOMMAND;
-							end
+						if(blk_max & ~sd_block) begin
+							sd_block <= 1;
+							state <= STATE_WAIT_WRITE_1;
+						end else if(multisector) begin
+							wdreg_sector <= wdreg_sector + 1'b1;
+							state <= STATE_SEARCH;
+						end else begin
+							state <= STATE_ENDCOMMAND;
 						end
 					end
 				end
+
 			STATE_WRITE:
 				begin
 					watchdog_set <= 1;
@@ -597,9 +456,8 @@ always @(posedge clk_sys) begin
 			// End any command.
 			STATE_ENDCOMMAND:
 				begin
-					format  <= 0;
 					buff_rd <= 0;
-					if(RWMODE) buff_wr <=0;
+					buff_wr <= 0;
 					state <= STATE_IDLE;
 					s_drq_busy <= 2'b00;
 					seektimer <= 'h3FF;
@@ -675,17 +533,13 @@ always @(posedge clk_sys) begin
 									{s_wrfault,s_seekerr,s_crcerr,s_lostdata} <= 0;
 
 									{write,buff_rd} <= din[5] ? 2'b10 : 2'b01;
-									if(RWMODE) buff_wr <= din[5];
+									buff_wr <= din[5];
+									side_r  <= side;
 
-									if(din[6]) wdreg_sector <= 1;
-
-									format      <= din[6];
 									multisector <= din[4];
 									rw_type     <= 1;
 									write_data  <= 0;
 									read_data   <= 0;
-									edsk_start  <= 0;
-									edsk_addr   <= 0;
 									state       <= STATE_SEARCH;
 									s_wpe       <= din[5];
 
@@ -701,24 +555,12 @@ always @(posedge clk_sys) begin
 									{s_wrfault,s_seekerr,s_crcerr,s_lostdata} <= 0;
 
 									{write,buff_rd} <= 0;
-									if(RWMODE) buff_wr <=0;
+									buff_wr <= 0;
+									side_r  <= side;
 
-									format      <= 0;
 									multisector <= 0;
 									rw_type     <= 0;
 									read_data   <= 0;
-									edsk_start  <= edsk_next;
-									data_length <= 6;
-
-									read_addr[0] <= disk_track;
-									read_addr[1] <= {7'b0, side};
-									read_addr[2] <= ra_sector;
-									read_addr[3] <= wd_size_code;
-									read_addr[4] <= 0;
-									read_addr[5] <= 0;
-
-									if(ra_sector >= sectors_per_track) ra_sector <= 1;
-										else ra_sector <= ra_sector + 1'd1;
 									state <= STATE_SEARCH;
 								end
 							'hD:	// interrupt
@@ -746,133 +588,12 @@ always @(posedge clk_sys) begin
 					end
 
 				A_TRACK:  if (!s_busy) wdreg_track <= din;
-				A_SECTOR: if (!s_busy) {ra_sector, wdreg_sector} <= {din,din};
+				A_SECTOR: if (!s_busy) wdreg_sector <= din;
 				A_DATA:   wdreg_data <= din;
 			endcase
 		end
 	end
 end
-
-reg        scan_active = 0;
-reg [19:0] scan_addr;
-reg        scan_wr;
-
-reg  [1:0] edsk_sizecode = 0;      // sector size: 0=128K, 1=256K, 2=512K, 3=1024K
-reg        edsk_side = 0;          // Side number (0 or 1)
-reg  [6:0] edsk_track = 0;         // Track number
-reg  [7:0] edsk_sector = 0;        // Sector number 0..15
-reg [19:0] edsk_offset = 0;
-reg  [7:0] edsk_trackf = 0, edsk_sidef = 0;
-
-reg [10:0] edsk_addr, edsk_start;
-
-reg [10:0] edsk_size = 0;
-wire[10:0] edsk_next = ((edsk_addr + 1'd1) >= edsk_size) ? 11'd0 : edsk_addr + 1'd1;
-
-reg  [7:0] spt_size = 0;
-
-generate
-	if(EDSK) begin
-		wire [7:0] scan_data = RWMODE ? buff_dout : input_data;
-		reg [53:0] edsk[1992];
-		reg  [7:0] spt[166];
-
-		always @(posedge clk_sys) begin
-			{edsk_track,edsk_side,edsk_trackf,edsk_sidef,edsk_sector,edsk_sizecode,edsk_offset} <= edsk[edsk_addr];
-			edsk_spt <= spt[spt_addr];
-		end
-
-		reg  [7:0] tpos;
-		reg  [7:0] tsize;
-		reg  [7:0] tsizes[166];
-		always @(posedge clk_sys) tsize <= tsizes[tpos];
-
-		wire[127:0] edsk_sig = "EXTENDED CPC DSK";
-		wire[127:0] sig_pos  = edsk_sig >> (8'd120-(scan_addr[7:0]<<3));
-
-		always @(posedge clk_sys) begin
-			reg old_active, old_wr;
-			reg [13:0] hdr_pos, bcnt;
-			reg  [7:0] idStatus;
-			reg  [6:0] track;
-			reg        side;
-			reg  [7:0] sector;
-			reg  [1:0] sizecode;
-			reg  [7:0] crc1;
-			reg  [7:0] crc2;
-			reg  [7:0] sectors;
-			reg [15:0] track_size, track_pos;
-			reg [19:0] offset, offset1;
-			reg  [7:0] size_lo;
-			reg [10:0] secpos;
-			reg  [7:0] trackf, sidef;
-
-			old_active <= scan_active;
-			if(scan_active & ~old_active) begin
-				edsk_size <=0;
-				spt_size  <=0;
-				track_pos <=0;
-				var_size  <=1;
-			end
-
-			old_wr <= scan_wr;
-			if(scan_wr & ~old_wr & scan_active) begin
-				if((scan_addr[19:0] < 16) & (sig_pos[7:0] != scan_data)) var_size <= 0;
-				if(var_size) begin
-					if( scan_addr == 48) spt_size <= scan_data; else
-					if((scan_addr == 49) & (scan_data == 2)) spt_size <= spt_size << 1; else
-					if( scan_addr == 52) begin
-						track_size <= {scan_data, 8'd0};
-						track_pos  <= 0;
-						tpos <= 1;
-					end else
-					if((scan_addr  > 52) & (scan_addr < 218)) begin
-						tsizes[scan_addr - 52] <= scan_data;
-						spt[scan_addr - 52] <= 0;
-					end else
-					if((scan_addr >= 256) && track_size) begin
-						track_pos <= track_pos + 1'd1;
-						case(track_pos)
-							00: offset  <= scan_addr + 9'd256;
-							16: track   <= scan_data[6:0];
-							17: side    <= scan_data[0];
-							21: sectors <= scan_data;
-							22: spt[(side ? (spt_size >> 1) : 8'd0) + track] <= sectors;
-							default:
-								if((track_pos >= 24) && sectors) begin
-									case(track_pos[2:0])
-										0: begin
-												trackf  <= scan_data;
-												secpos  <= edsk_size;
-												offset1 <= offset;
-											end
-										1: sidef   <= scan_data;
-										2: sector  <= scan_data;
-										3: sizecode<= scan_data[1:0];
-										6: size_lo <= scan_data;
-										7: begin
-												if({scan_data, size_lo}) begin
-													edsk[secpos] <= {track,side,trackf,sidef,sector,sizecode,offset1};
-													edsk_size <= edsk_size + 1'd1;
-													offset <= offset + {scan_data, size_lo};
-												end
-												sectors <= sectors - 1'd1;
-											end
-										default:;
-									endcase
-								end
-						endcase
-						if(track_pos >= (track_size - 1'd1)) begin
-							track_size <= {tsize, 8'd0};
-							track_pos  <= 0;
-							tpos <= tpos + 1'd1;
-						end
-					end
-				end
-			end
-		end
-	end
-endgenerate
 
 endmodule
 

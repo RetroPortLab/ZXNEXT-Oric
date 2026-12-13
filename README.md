@@ -1,8 +1,13 @@
-# ZXNEXT-Oric v0.1
+# ZXNEXT-Oric v0.3
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
 ## What's new
+
+**v0.3**
+- Disks work. Both kinds of Oric `.dsk` file now load as they are, with no converting, including 80-track double-sided disks.
+- Tapes load quickly on the Oric-1 too.
+- Fixed wrong colours down the right-hand side of the screen in some games.
 
 **v0.1: first version**
 - Oric Atmos, Oric-1 and Pravetz 8D, with 64 KB of memory.
@@ -20,7 +25,9 @@ An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, boa
 
 SD cards can be FAT32 or exFAT. The menu's file list shows both cards, and any extra partitions on the first card, at the top of each card.
 
-Disk images must be in the EDSK format (the same as the MiSTer Oric core uses), even though their name ends in `.dsk`. Older Oric `.dsk` files (MFM_DISK) need converting first.
+Both kinds of Oric `.dsk` file work: the newer ones (EDSK, the same as the MiSTer Oric core uses) and the older ones made for Oric emulators (MFM_DISK). Formatting a disk from the Oric isn't supported, so to make a new disk, copy an existing `.dsk` file.
+
+Some disks don't hold the disk system (Sedoric) themselves, and starting from one shows `DOS is altered`. Start from a Sedoric disk in drive A and put the other disk in drive B, then use `DIR B` to see what is on it.
 
 ## Using it
 
@@ -32,7 +39,7 @@ Disk images must be in the EDSK format (the same as the MiSTer Oric core uses), 
 - **Snapshot:** choose a `.sna` file to carry on from where it was saved.
 - **Save state / Load state:** left and right choose the slot (1 to 4), Enter saves or loads it. A tape, disk or snapshot must be loaded first. The save states are kept in `\oric\saves` on the SD card.
 - **Reset the Oric**
-- **Machine:** the model (Oric Atmos, Oric-1, Pravetz 8D), how tapes load (fast, ultra fast or real time), tape autorun, the tape's sound, rewind the tape, the disk controller (automatic, off or on), and whether disks can be written to.
+- **Machine:** the model (Oric Atmos, Oric-1, Pravetz 8D), how tapes load (fast, ultra fast or real time), tape autorun, the tape's sound, rewind the tape (the Oric-1 looks for a named program forwards only, so rewind first if it is earlier on the tape), the disk controller (automatic, off or on), and whether disks can be written to.
 - **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, the Fire button (press Enter, then the pad button you want), and a key for each other pad button (press Enter, then the key; left clears it). Default buttons puts them back: B is Fire, C is Space, A is Return.
 - **Picture:** HDMI at 720p or 480p, the picture's shape at 720p (TV 4:3 or sharp, square pixels), scanlines, and the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB).
 - **Sound:** mono or stereo (ABC or ACB, how the three sound channels are spread), a low-pass filter for a softer sound, and HDMI sound on or off.

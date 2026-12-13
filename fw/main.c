@@ -14,7 +14,7 @@
 #include "fatfs/ff.h"
 #include "disks.h"
 
-#define VERSION "NEXTOric 0.1"
+#define VERSION "NEXTOric 0.3"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -651,7 +651,7 @@ static void draw_menu(void)
 		osd_style(1, ST_DIM);
 		osd_rule(1);
 		if (!file_count) osd_item(3, 0, pick == P_TAPE ? "No tapes here" : pick == P_SNA ? "No snapshots here" : "No disk images here", 0, 0, 0);
-		draw_footer(pick == P_TAPE ? ".tap tapes" : pick == P_SNA ? ".sna snapshots" : ".dsk disks (EDSK)", 0);
+		draw_footer(pick == P_TAPE ? ".tap tapes" : pick == P_SNA ? ".sna snapshots" : ".dsk disks", 0);
 	}
 	osd_update();
 }

@@ -443,19 +443,23 @@ begin
 		end if;
 	end process;
 
-	u_ld_reg: process(CLK_24, lRELOAD_SEL, RESET_INT)
+	-- NEXTOric: the line's reset of the attributes is taken on the clock.  As
+	-- an asynchronous reset straight from the column counter's decode it could
+	-- glitch as the counter went from 31 to 32 (six bits change at once), and
+	-- the colours went back to white on black for the last eight columns.
+	u_ld_reg: process(CLK_24, RESET_INT)
 	begin
-	  if (RESET_INT = '1') then
-		  lREG_INK   <= (others=>'1');
-		  lREG_STYLE <= (others=>'0');
-		  lREG_PAPER <= (others=>'0');
-		  lREG_MODE  <= (others=>'0');
-	  elsif (lRELOAD_SEL = '1') then
-		  lREG_INK   <= (others=>'1');
-		  lREG_STYLE <= (others=>'0');
-		  lREG_PAPER <= (others=>'0');
-	  elsif rising_edge(CLK_24) then
-			if (SNAP_MODE_WE = '1') then
+		if (RESET_INT = '1') then
+			lREG_INK   <= (others=>'1');
+			lREG_STYLE <= (others=>'0');
+			lREG_PAPER <= (others=>'0');
+			lREG_MODE  <= (others=>'0');
+		elsif rising_edge(CLK_24) then
+			if (lRELOAD_SEL = '1') then
+				lREG_INK   <= (others=>'1');
+				lREG_STYLE <= (others=>'0');
+				lREG_PAPER <= (others=>'0');
+			elsif (SNAP_MODE_WE = '1') then
 				lREG_MODE <= SNAP_MODE;
 			elsif (RELD_REG = '1' and isAttrib = '1' and BLANKINGn = '1') then
 				case lREGHOLD(6 downto 3) is
@@ -466,9 +470,8 @@ begin
 					when others => null;
 				end case;
 			end if;
-	  end if;
+		end if;
 	end process;
-
 	-- selector bits in mode/style registers
 	lALT_SEL    <= lREG_STYLE(0); -- Character set select : 0=Standard  1=Alternate
 	lDBLHGT_SEL <= lREG_STYLE(1); -- Character type select: 0=Standard  1=Double

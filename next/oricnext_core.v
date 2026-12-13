@@ -134,6 +134,7 @@ wire [31:0] sd_lba[4];
 wire  [3:0] sd_rd;
 wire  [3:0] sd_wr;
 wire  [3:0] sd_ack;
+wire [31:0] sd_res;                    // a sector request's result (rtl/wd1793.sv)
 wire  [8:0] sd_buff_addr;
 wire  [7:0] sd_buff_dout;
 wire  [7:0] sd_buff_din[4];
@@ -202,6 +203,7 @@ host_soc #(
 	.blk_wr       (sd_wr),
 	.blk_lba      ({sd_lba[3], sd_lba[2], sd_lba[1], sd_lba[0]}),
 	.blk_ack      (sd_ack),
+	.blk_res      (sd_res),
 	.buff_addr    (sd_buff_addr),
 	.buff_dout    (sd_buff_dout),
 	.buff_wr      (sd_buff_wr),
@@ -234,6 +236,7 @@ assign uart_tx = md_en ? joy_p7 : soc_uart_tx;
 reg [31:0] status = 0;
 reg  [7:0] fire_mask = 8'h01;
 always @(posedge clk_sys) begin status <= core_cfg; fire_mask <= core_cfg2[7:0]; end
+wire [1:0] rom_sel;
 wire       run              = status[0];
 wire [1:0] model            = status[2:1];
 wire [1:0] tape_load_mode   = status[4:3];
@@ -251,8 +254,10 @@ wire       disks_wp         = status[21];
 wire       tapeRewind       = status[22];
 wire       joy_off          = status[23];
 wire       tapeUseADC       = 1'b0;
-wire       tape_mode_fast   = (tape_load_mode == 2'd0);
-wire       tape_mode_ultra  = (tape_load_mode == 2'd1);
+wire       oric1            = (rom_sel == 2'd1);
+// (Ultra's patches are for the Atmos's ROM: the Oric-1 loads Fast instead)
+wire       tape_mode_fast   = (tape_load_mode == 2'd0) | (tape_load_mode == 2'd1 & oric1);
+wire       tape_mode_ultra  = (tape_load_mode == 2'd1) & ~oric1;
 wire       tape_mode_off    = (tape_load_mode >= 2'd2);
 
 // the joysticks as MiSTer's: [0] right, [1] left, [2] down, [3] up, [4] fire
@@ -427,8 +432,8 @@ spram #(.address_width(16)) ram (
 
 wire        led_disk;
 wire        fdd_busy;
-reg         fdd_ready = 0;
-wire [1:0]  rom_sel;
+reg   [3:0] drv_in = 0;                   // the drives with a disk in them
+wire        fdd_ready = |drv_in;
 wire [13:0] bios_addr;
 reg   [7:0] bios_din = 8'hFF;
 wire        cas_relay;
@@ -526,6 +531,7 @@ oricatmos oricatmos
 	.sd_rd            (sd_rd),
 	.sd_wr            (sd_wr),
 	.sd_ack           (sd_ack),
+	.sd_res           (sd_res),
 	.sd_buff_addr     (sd_buff_addr),
 	.sd_dout          (sd_buff_dout),
 	.sd_din_fd0       (sd_buff_din[0]),
@@ -583,7 +589,8 @@ always @(posedge clk_sys) if(reset_o) rom <= (model == 2'd3) ? 2'd0 : model;
 assign rom_sel = rom;
 assign pravetz_layout = (rom_sel == 2'd2);
 
-always @(posedge clk_sys) if(|img_mounted) fdd_ready <= |img_size;
+integer di;
+always @(posedge clk_sys) for (di = 0; di < 4; di = di + 1) if (img_mounted[di]) drv_in[di] <= |img_size;
 
 // ------------------------------------------------------------------ video out
 reg clk_pix2 = 0, old_clk = 0, ce_pix = 0;
@@ -601,6 +608,7 @@ assign vid_vblank = VBlank;
 cload_patch_rom cload_patch_rom (
 	.ultra_enable(tape_mode_ultra),
 	.fast_enable (tape_mode_fast),
+	.oric1       (oric1),
 	.fast_byte_data(tap_byte_data),
 	.rom_addr    (bios_addr[13:0]),
 	.patch_active(cload_patch_active),
@@ -719,7 +727,8 @@ tap_segment_loader tap_seg (
 	.ram_we         (tap_ram_we)
 );
 
-wire named_cload_rewind = named_cload_we && tape_mode_fast &&
+// (the Oric-1 keeps the name in its input line's buffer, not at $027F: no rewind there)
+wire named_cload_rewind = named_cload_we && tape_mode_fast && ~oric1 &&
                           tape_loaded && named_cload_rewind_en;
 tap_byte_streamer tap_byte_streamer (
 	.clk_sys        (clk_sys),

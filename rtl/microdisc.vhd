@@ -65,6 +65,7 @@ ENTITY Microdisc IS
 		sd_rd : OUT STD_LOGIC_VECTOR (3 DOWNTO 0);
 		sd_wr : OUT STD_LOGIC_VECTOR (3 DOWNTO 0);
 		sd_ack : IN STD_LOGIC_VECTOR (3 DOWNTO 0);
+		sd_res : IN STD_LOGIC_VECTOR (31 DOWNTO 0);   -- NEXTOric: a request's result (wd1793.sv)
 		sd_buff_addr : IN STD_LOGIC_VECTOR (8 DOWNTO 0);
 		sd_dout : IN STD_LOGIC_VECTOR (7 DOWNTO 0);
 		sd_din_fd0 : OUT STD_LOGIC_VECTOR (7 DOWNTO 0);
@@ -84,10 +85,6 @@ END Microdisc;
 
 ARCHITECTURE Behavioral OF Microdisc IS
 	COMPONENT wd1793
-		GENERIC (
-			RWMODE : INTEGER := 1;
-			EDSK : INTEGER := 0
-		);
 		PORT (
 			clk_sys : IN STD_LOGIC;
 			ce : IN STD_LOGIC;
@@ -102,36 +99,22 @@ ARCHITECTURE Behavioral OF Microdisc IS
 
 			intrq : OUT STD_LOGIC;
 			drq : OUT STD_LOGIC;
-
 			busy : OUT STD_LOGIC;
-			ready : IN STD_LOGIC;
-			layout : IN STD_LOGIC;
-			side : IN STD_LOGIC;
-
-			img_mounted : IN STD_LOGIC;
 
 			wp : IN STD_LOGIC;
-			img_size : IN STD_LOGIC_VECTOR (19 DOWNTO 0);
+			side : IN STD_LOGIC;
+			ready : IN STD_LOGIC;
+
+			prepare : OUT STD_LOGIC;
 			sd_lba : OUT STD_LOGIC_VECTOR (31 DOWNTO 0);
 			sd_rd : OUT STD_LOGIC;
 			sd_wr : OUT STD_LOGIC;
 			sd_ack : IN STD_LOGIC;
+			sd_res : IN STD_LOGIC_VECTOR (31 DOWNTO 0);
 			sd_buff_addr : IN STD_LOGIC_VECTOR (8 DOWNTO 0);
 			sd_buff_dout : IN STD_LOGIC_VECTOR (7 DOWNTO 0);
 			sd_buff_din : OUT STD_LOGIC_VECTOR (7 DOWNTO 0);
-			sd_buff_wr : IN STD_LOGIC;
-
-			prepare : OUT STD_LOGIC;
-			size_code : IN STD_LOGIC_VECTOR (2 DOWNTO 0);
-
-			input_active : IN STD_LOGIC;
-			input_addr : IN STD_LOGIC_VECTOR (19 DOWNTO 0);
-			input_data : IN STD_LOGIC_VECTOR (7 DOWNTO 0);
-			input_wr : IN STD_LOGIC;
-			buff_addr : OUT STD_LOGIC_VECTOR (19 DOWNTO 0);
-			buff_read : OUT STD_LOGIC;
-			buff_din : IN STD_LOGIC_VECTOR (7 DOWNTO 0)
-
+			sd_buff_wr : IN STD_LOGIC
 		);
 	END COMPONENT;
 
@@ -140,7 +123,8 @@ ARCHITECTURE Behavioral OF Microdisc IS
 	SIGNAL nCS : STD_LOGIC;
 	SIGNAL fdc_nRE : STD_LOGIC;
 	SIGNAL fdc_nWE : STD_LOGIC;
-	SIGNAL fdc_CLK_en : STD_LOGIC;
+	SIGNAL fdc_CLK_en : STD_LOGIC := '0';
+	SIGNAL fdc_count : STD_LOGIC_VECTOR(2 DOWNTO 0) := "000";
 	SIGNAL fdc_A : STD_LOGIC_VECTOR(1 DOWNTO 0);
 	SIGNAL fdc_DALin : STD_LOGIC_VECTOR(7 DOWNTO 0);
 	SIGNAL fdc_DALout : STD_LOGIC_VECTOR(7 DOWNTO 0);
@@ -178,110 +162,90 @@ ARCHITECTURE Behavioral OF Microdisc IS
 	SIGNAL fdd1_busy : STD_LOGIC;
 	SIGNAL fdd2_busy : STD_LOGIC;
 	SIGNAL fdd3_busy : STD_LOGIC;
+	SIGNAL fdc_reset : STD_LOGIC;
+	SIGNAL fdc_rd : STD_LOGIC;
+	SIGNAL fdc_wr : STD_LOGIC;
+	SIGNAL fdc_en0 : STD_LOGIC;
+	SIGNAL fdc_en1 : STD_LOGIC;
 	
 
 BEGIN
+	fdc_reset <= NOT nRESET;
+	fdc_rd    <= NOT fdc_nRE;
+	fdc_wr    <= NOT fdc_nWE;
+	fdc_en0   <= NOT fdc_nCS AND NOT DSEL(1) AND NOT DSEL(0);
+	fdc_en1   <= NOT fdc_nCS AND NOT DSEL(1) AND DSEL(0);
+
 	fdc1 : wd1793
-	GENERIC MAP
-	(
-		EDSK => 1,
-		RWMODE => 1
-	)
 	PORT MAP
 	(
 		clk_sys => clk_sys,
 		ce => fdc_CLK_en,
 
-		reset => NOT nRESET,
-		io_en => NOT fdc_nCS and NOT DSEL(1) and NOT DSEL(0),
-		rd => NOT fdc_nRE,
-		wr => NOT fdc_nWE,
+		reset => fdc_reset,
+		io_en => fdc_en0,
+		rd => fdc_rd,
+		wr => fdc_wr,
 		addr => fdc_A,
 		din => fdc_DALin,
 		dout => fdc_DALout_fd0,
 
 		intrq => fdc_IRQ_fd0,
 		drq => fdc_DRQ_fd0,
+		busy => OPEN,
 
-		ready => fdd_ready,
-		--busy          => fdd_busy, 
-
-		layout => fdd_layout, --fdd_layout, 
-		size_code => "001",
-		side => SSEL,
-		prepare => fdd0_busy,
-		img_mounted => img_mounted(0),
 		wp => img_wp(0),
-		img_size => img_size (19 DOWNTO 0),
+		side => SSEL,
+		ready => fdd_ready,
+
+		prepare => fdd0_busy,
 		sd_lba => sd_lba_fd0,
 		sd_rd => sd_rd(0),
 		sd_wr => sd_wr(0),
 		sd_ack => sd_ack(0),
+		sd_res => sd_res,
 		sd_buff_addr => sd_buff_addr,
 		sd_buff_dout => sd_dout,
 		sd_buff_din => sd_din_fd0,
-		sd_buff_wr => sd_dout_strobe,
-
-		input_active => '0',
-		input_addr => (OTHERS => '0'),
-		input_data => (OTHERS => '0'),
-		input_wr => '0',
-		buff_din => (OTHERS => '0')
-
+		sd_buff_wr => sd_dout_strobe
 	);
-	
+
 	fdc2 : wd1793
-	GENERIC MAP
-	(
-		EDSK => 1,
-		RWMODE => 1
-	)
 	PORT MAP
 	(
 		clk_sys => clk_sys,
 		ce => fdc_CLK_en,
 
-		reset => NOT nRESET,
-		io_en => NOT fdc_nCS and NOT DSEL(1) and DSEL(0),
-		rd => NOT fdc_nRE,
-		wr => NOT fdc_nWE,
+		reset => fdc_reset,
+		io_en => fdc_en1,
+		rd => fdc_rd,
+		wr => fdc_wr,
 		addr => fdc_A,
 		din => fdc_DALin,
 		dout => fdc_DALout_fd1,
 
 		intrq => fdc_IRQ_fd1,
 		drq => fdc_DRQ_fd1,
+		busy => OPEN,
 
-		ready => fdd_ready,
-		--busy          => fdd_busy, 
-
-		layout => fdd_layout, --fdd_layout, 
-		size_code => "001",
-		side => SSEL,
-		prepare => fdd1_busy,
-		img_mounted => img_mounted(1),
 		wp => img_wp(1),
-		img_size => img_size (19 DOWNTO 0),
+		side => SSEL,
+		ready => fdd_ready,
+
+		prepare => fdd1_busy,
 		sd_lba => sd_lba_fd1,
 		sd_rd => sd_rd(1),
 		sd_wr => sd_wr(1),
 		sd_ack => sd_ack(1),
+		sd_res => sd_res,
 		sd_buff_addr => sd_buff_addr,
 		sd_buff_dout => sd_dout,
 		sd_buff_din => sd_din_fd1,
-		sd_buff_wr => sd_dout_strobe,
-
-		input_active => '0',
-		input_addr => (OTHERS => '0'),
-		input_data => (OTHERS => '0'),
-		input_wr => '0',
-		buff_din => (OTHERS => '0')
-
+		sd_buff_wr => sd_dout_strobe
 	);
 
-	-- NEXTOric: drives C and D are left out (each WD1793 with its EDSK
-	-- tables takes three and a half block RAMs, and the Next has 50): they
-	-- read as a controller with no drive ready (status 0x80), never busy
+	-- NEXTOric: drives C and D are left out: they read as a controller with
+	-- no drive ready (status 0x80), never busy
 	fdc_DALout_fd2 <= x"80";
 	fdc_IRQ_fd2    <= '0';
 	fdc_DRQ_fd2    <= '0';
@@ -419,20 +383,18 @@ BEGIN
 			END IF;
 		END PROCESS;
 
-		-- FDC clock enable: 24/6 = 4MHz
-		PROCESS (nRESET, CLK_SYS)
-			VARIABLE count : INTEGER RANGE 0 TO 5;
+		-- FDC clock enable: 24/8 = 3 MHz, so one enable in the 8 clocks of
+		-- every access (MiSTer's says 24/6, but its counter wraps at 8).  It
+		-- runs through a reset too.
+		PROCESS (CLK_SYS)
 		BEGIN
-			IF nRESET = '0' THEN
-				count := 0;
-				fdc_CLK_en <= '0';
-			ELSIF rising_edge(CLK_SYS) THEN
-				fdc_CLK_en <= '0';
-				IF count = 0 THEN
+			IF rising_edge(CLK_SYS) THEN
+				fdc_count <= fdc_count + 1;
+				IF fdc_count = "000" THEN
 					fdc_CLK_en <= '1';
+				ELSE
+					fdc_CLK_en <= '0';
 				END IF;
-				count := count + 1;
 			END IF;
 		END PROCESS;
-
 	END Behavioral;

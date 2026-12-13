@@ -99,6 +99,7 @@ ENTITY oricatmos IS
 		sd_rd : OUT STD_LOGIC_VECTOR (3 DOWNTO 0);
 		sd_wr : OUT STD_LOGIC_VECTOR (3 DOWNTO 0);
 		sd_ack : IN STD_LOGIC_VECTOR (3 DOWNTO 0);
+		sd_res : IN STD_LOGIC_VECTOR (31 DOWNTO 0) := (OTHERS => '0');
 		sd_buff_addr : IN STD_LOGIC_VECTOR (8 DOWNTO 0);
 		sd_dout : IN STD_LOGIC_VECTOR (7 DOWNTO 0);
 		sd_din_fd0 : OUT STD_LOGIC_VECTOR (7 DOWNTO 0);
@@ -244,6 +245,8 @@ ARCHITECTURE RTL OF oricatmos IS
 	SIGNAL PRN_DATA : STD_LOGIC_VECTOR(7 DOWNTO 0);
 	SIGNAL SRAM_DO : STD_LOGIC_VECTOR(7 DOWNTO 0);
 
+	SIGNAL tap_sync_ad : STD_LOGIC_VECTOR(13 DOWNTO 0);
+	SIGNAL tap_byte_ad : STD_LOGIC_VECTOR(13 DOWNTO 0);
 	SIGNAL swnmi : STD_LOGIC;
 	SIGNAL swrst : STD_LOGIC;
 
@@ -699,6 +702,7 @@ BEGIN
 		sd_rd => md_sd_rd,
 		sd_wr => md_sd_wr,
 		sd_ack => sd_ack,
+		sd_res => sd_res,
 		sd_buff_addr => sd_buff_addr,
 		sd_dout => sd_dout,
 		sd_din_fd0 => md_sd_din_fd0,
@@ -745,13 +749,16 @@ BEGIN
 	                       AND cpu_do /= X"00"
 	                       AND cpu_ad(15 DOWNTO 0) = X"027F"
 	                  ELSE '0';
+	-- (NEXTOric: the Oric-1's ROM has these routines at $E696 and $E630: see cload_patch_rom.v)
+	tap_sync_ad <= STD_LOGIC_VECTOR(TO_UNSIGNED(16#2696#, 14)) WHEN rom = "01" ELSE STD_LOGIC_VECTOR(TO_UNSIGNED(16#2735#, 14));
+	tap_byte_ad <= STD_LOGIC_VECTOR(TO_UNSIGNED(16#2635#, 14)) WHEN rom = "01" ELSE STD_LOGIC_VECTOR(TO_UNSIGNED(16#26CE#, 14));
 	tap_sync_request <= '1' WHEN ula_phi2 = '1'
 	                          AND cpu_rw = '1'
 	                          AND tape_byte_enable = '1'
 	                          AND ula_CSROMn = '0'
 	                          AND cont_MAPn = '1'
 	                          AND cont_ROMDISn = '1'
-	                          AND cpu_ad(13 DOWNTO 0) = STD_LOGIC_VECTOR(TO_UNSIGNED(16#2735#, 14))
+	                          AND cpu_ad(13 DOWNTO 0) = tap_sync_ad
 	                     ELSE '0';
 	tap_byte_consume <= '1' WHEN ula_phi2 = '1'
 	                         AND cpu_rw = '1'
@@ -759,7 +766,7 @@ BEGIN
 	                         AND ula_CSROMn = '0'
 	                         AND cont_MAPn = '1'
 	                         AND cont_ROMDISn = '1'
-	                         AND cpu_ad(13 DOWNTO 0) = STD_LOGIC_VECTOR(TO_UNSIGNED(16#26CE#, 14))
+	                         AND cpu_ad(13 DOWNTO 0) = tap_byte_ad
 	                    ELSE '0';
 
 	PROCESS (CLK_IN)
