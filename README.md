@@ -1,8 +1,11 @@
-# ZXNEXT-Oric v0.3
+# ZXNEXT-Oric v0.4
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
 ## What's new
+
+**v0.4**
+- The Oric's ROMs are no longer included: you supply your own (see Installing).
 
 **v0.3**
 - Disks work. Both kinds of Oric `.dsk` file now load as they are, with no converting, including 80-track double-sided disks.
@@ -19,9 +22,10 @@ An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, boa
 
 ## Installing
 
-1. Copy the `machines` and `oric` folders from this zip to the root of your Next's SD card. The `oric` folder holds the Oric's ROMs: keep them there.
-2. Put your tapes, disks and snapshots anywhere on the card (an `oric` folder is a good place).
-3. Choose **Oric** from the Next's cores menu.
+1. Copy the `machines` folder from this zip to the root of your Next's SD card, and make an `oric` folder there too.
+2. Put the Oric's BASIC ROMs in the `oric` folder, each a 16 KB file: `atmos.rom` (Oric Atmos, BASIC 1.1), `oric1.rom` (Oric-1, BASIC 1.0) and `pravetz8d.rom` (Pravetz 8D). They aren't included. You only need the ones for the models you use; the menu says which file is missing.
+3. Put your tapes, disks and snapshots anywhere on the card (an `oric` folder is a good place).
+4. Choose **Oric** from the Next's cores menu.
 
 SD cards can be FAT32 or exFAT. The menu's file list shows both cards, and any extra partitions on the first card, at the top of each card.
 
