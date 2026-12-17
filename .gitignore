@@ -2,3 +2,5 @@ vivado/build/
 release/
 fw/build/
 _to_delete/
+# BASIC ROMs: kept locally for the release zip, not published
+sdcard/oric/*.rom
