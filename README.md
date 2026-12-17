@@ -2,23 +2,16 @@
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
-## What's new
+## Overview
 
-**v0.4**
-- The Oric's ROMs are no longer included: you supply your own (see Installing).
-
-**v0.3**
-- Disks work. Both kinds of Oric `.dsk` file now load as they are, with no converting, including 80-track double-sided disks.
-- Tapes load quickly on the Oric-1 too.
-- Fixed wrong colours down the right-hand side of the screen in some games.
-
-**v0.1: first version**
-- Oric Atmos, Oric-1 and Pravetz 8D, with 64 KB of memory.
-- Tapes (`.tap`): loaded in a moment (fast or ultra fast), or in real time as from a cassette. `CLOAD""` is typed for you.
-- The Microdisc disk drive (drives A and B, `.dsk` images).
-- Snapshots (`.sna`) and four save state slots for each game, kept on the SD card.
-- Picture over HDMI (720p or 480p), VGA or 15 kHz RGB, with sound over HDMI and the Next's audio out.
-- The Next's keyboard or a PS/2 keyboard; Atari joysticks or Mega Drive pads, working as the IJK or PASE joystick interface, with any pad button able to press a key.
+- **Machines:** Oric Atmos (BASIC 1.1), Oric-1 (BASIC 1.0) and Pravetz 8D, each with 64 KB of memory.
+- **Tapes (`.tap`):** loaded in a moment (fast or ultra fast), or in real time as from a cassette. `CLOAD""` is typed for you, and you can hear the tape if you like.
+- **Disks (`.dsk`):** the Microdisc drive, with drives A and B. Both kinds of Oric disk image load as they are, including 80-track double-sided disks, and disks can be written to.
+- **Snapshots and save states:** load `.sna` snapshots, and keep four save states for each game on the SD card.
+- **Picture:** HDMI at 720p or 480p (TV 4:3 shape or sharp square pixels, with scanlines if you like), VGA, or 15 kHz RGB for a TV.
+- **Sound:** mono or stereo, a low-pass filter for a softer sound, over HDMI and the Next's audio out.
+- **Controls:** the Next's keyboard or a PS/2 keyboard; Atari joysticks or Mega Drive pads, working as the IJK or PASE joystick interface, with any pad button able to press a key.
+- **Menu:** pick tapes, disks and snapshots from both SD cards, from folders of any size. Your settings and your last game are remembered.
 
 ## Installing
 
