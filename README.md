@@ -1,11 +1,11 @@
-# ZXNEXT-Oric v0.4
+# ZXNEXT-Oric v0.5
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
 ## Overview
 
 - **Machines:** Oric Atmos (BASIC 1.1), Oric-1 (BASIC 1.0) and Pravetz 8D, each with 64 KB of memory.
-- **Tapes (`.tap`):** loaded in a moment (fast or ultra fast), or in real time as from a cassette. `CLOAD""` is typed for you, and you can hear the tape if you like.
+- **Tapes (`.tap`):** loaded in a moment (fast or ultra fast), or in real time as from a cassette. `CLOAD""` is typed for you, and you can hear the tape if you like. `CSAVE` works too: programs are saved as `.tap` files on the SD card.
 - **Disks (`.dsk`):** the Microdisc drive, with drives A and B. Both kinds of Oric disk image load as they are, including 80-track double-sided disks, and disks can be written to.
 - **Snapshots and save states:** load `.sna` snapshots, and keep four save states for each game on the SD card.
 - **Picture:** HDMI at 720p or 480p (TV 4:3 shape or sharp square pixels, with scanlines if you like), VGA, or 15 kHz RGB for a TV.
@@ -31,7 +31,7 @@ Some disks don't hold the disk system (Sedoric) themselves, and starting from on
 **Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button.
 
 **Main menu:**
-- **Tape:** choose a `.tap` file. The Oric resets and loads it. Press left to take the tape out.
+- **Tape:** choose a `.tap` file. The Oric resets and loads it. Press left to take the tape out. **New blank tape** in the list makes an empty tape in the folder you are in (`blank.tap`, then `blank_2.tap` and so on) and puts it in.
 - **Disk A, Disk B:** choose a `.dsk` image. A disk in drive A starts the Oric again so it boots from it. Press left to eject.
 - **Snapshot:** choose a `.sna` file to carry on from where it was saved.
 - **Save state / Load state:** left and right choose the slot (1 to 4), Enter saves or loads it. A tape, disk or snapshot must be loaded first. The save states are kept in `\oric\saves` on the SD card.
@@ -43,6 +43,14 @@ Some disks don't hold the disk system (Sedoric) themselves, and starting from on
 - **At start:** the last game (the core loads your last tape or snapshot, and your disks, when it starts) or BASIC.
 
 The core remembers your settings, tapes and disks for next time.
+
+**Saving programs with `CSAVE`:**
+- With no tape in, `CSAVE"HELLO"` makes a new tape, `HELLO.tap`, in the `oric` folder. If there already is one, the new one is `HELLO_2.tap`: nothing is written over. To load it again, choose it in the menu.
+- With a tape in, the program is added at the end of that tape. If the tape is full (160 KB) or its file is read only, it goes into a new tape instead.
+- Putting a blank tape in doesn't reset the Oric, so you can do it with your program already typed in. An empty `.tap` file made on a computer works as a blank tape too.
+- Choosing a tape that has programs on it resets the Oric to load it. To add to one of those without losing what you have typed, turn **Tape autorun** off first (in the Machine page).
+- The next time you open the menu, its bottom line says where the program was saved. Wait a second after `Ready` comes back before switching off.
+- Saving is quick with fast and ultra fast tape loading, and takes as long as a real cassette in real time.
 
 **Keys on the Next's keyboard:**
 - CAPS SHIFT is SHIFT, SYMBOL SHIFT is CTRL, GRAPH is FUNCT, EDIT is ESC, BREAK is the Oric's break (NMI).

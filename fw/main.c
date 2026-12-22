@@ -13,13 +13,14 @@
 #include "input.h"
 #include "fatfs/ff.h"
 #include "disks.h"
+#include "tape.h"
 
-#define VERSION "NEXTOric 0.4"
+#define VERSION "NEXTOric 0.5"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
 // (NEXTMacPlus's layout without SD1's further partitions: each drive costs
-// 848 bytes of the control CPU's 52 KB).
+// 848 bytes of the control CPU's 56 KB).
 PARTITION VolToPart[FF_VOLUMES] = { {0,0}, {1,0}, {0,2}, {0,3} };
 static FATFS fs[FF_VOLUMES];
 static int sd_mounted;
@@ -60,6 +61,8 @@ static uint8_t lowpass;          // 0 off, 1 light, 2 strong
 static uint8_t hdmi_audio = 1;
 static uint8_t autoload = 1;     // start the last game
 static uint8_t ss_slot;          // the menu's save state slot
+
+static uint8_t tape_quiet;       // a tape going in without CLOAD"" typed for it (a blank one)
 
 static int running;
 static char status_msg[34];
@@ -158,10 +161,10 @@ static void set_video(void)
 
 static void core_write(void)
 {
-	uint32_t c = cfg_shadow & (CC_RUN | CC_DL | CC_DL_SNA | CC_REWIND);
+	uint32_t c = cfg_shadow & (CC_RUN | CC_DL | CC_DL_SNA | CC_REWIND | CC_GROW);
 	c |= CC_MODEL(model) | CC_TAPE(tape_mode) | CC_JOYIF(joyif) | CC_FDC(fdc) | CC_STEREO(stereo) |
 	     CC_TAPEVOL(tape_vol) | CC_LOWPASS(lowpass);
-	if (!autorun)    c |= CC_NOAUTORUN;
+	if (!autorun || tape_quiet) c |= CC_NOAUTORUN;
 	if (mdpad)       c |= CC_MDPAD;
 	if (joyswap)     c |= CC_JOYSWAP;
 	if (!disk_write) c |= CC_DISKWP;
@@ -206,6 +209,8 @@ static uint16_t sram_word(void)
 	sram_wait();
 	return (uint16_t)SRAM_RD;
 }
+
+uint16_t sram_at(uint32_t waddr) { DL_ADDR = waddr; return sram_word(); }
 
 // the three BASIC ROMs, from /oric
 static int roms_load(void)
@@ -298,6 +303,23 @@ static void ss_key(int load)
 }
 
 // ------------------------------------------------------------ loading
+// A blank tape in the core (or none, once one is taken out): the Oric goes
+// on as it was, so a program just typed in can be saved
+static void tape_blank(void)
+{
+	tape_quiet = 1;
+	cfg_shadow = (cfg_shadow & ~CC_DL_SNA) | CC_DL;
+	DL_LAST = 0;
+	core_write();
+	zero_to_sram(SRAM_FC, 1);
+	delay_ms(1);
+	cfg_shadow &= ~CC_DL;
+	core_write();
+	delay_ms(1);
+	tape_quiet = 0;
+	core_write();
+}
+
 // A tape or snapshot into the file cache, with the core's download bit up
 // (MiSTer's ioctl): it rewinds, then types CLOAD"" (a tape) or restores
 // the machine (a snapshot).
@@ -305,7 +327,8 @@ static int file_load(int kind, const char *path)
 {
 	FIL fl;
 	if (f_open(&fl, path, FA_READ) != FR_OK) { strlcpy_(status_msg, "Can't open the file", sizeof(status_msg)); return 0; }
-	uint32_t size = f_size(&fl), max = kind == P_SNA ? 196608 : 163840;
+	uint32_t size = f_size(&fl), max = kind == P_SNA ? 196608 : TAPE_MAX;
+	if (!size && kind == P_TAPE) { f_close(&fl); tape_blank(); goto loaded; }
 	if (!size) { f_close(&fl); strlcpy_(status_msg, "The file is empty", sizeof(status_msg)); return 0; }
 	if (size > max) { f_close(&fl); strlcpy_(status_msg, kind == P_SNA ? "Over 192 KB: not a snapshot" : "Over 160 KB: too big", sizeof(status_msg)); return 0; }
 	cfg_shadow = (cfg_shadow & ~CC_DL_SNA) | CC_DL | (kind == P_SNA ? CC_DL_SNA : 0);
@@ -317,6 +340,7 @@ static int file_load(int kind, const char *path)
 	cfg_shadow &= ~CC_DL;
 	core_write();
 	if (!ok) { strlcpy_(status_msg, "Can't read the file", sizeof(status_msg)); return 0; }
+loaded:
 	last_kind = kind;
 	ss_load_files();
 	return 1;
@@ -367,6 +391,7 @@ static int oric_start(void)
 #define FNAME(n) (SLOTP((n) - menu_top) + 1)
 #define ISDIR(n) (SLOTP((n) - menu_top)[0] < 2)
 #define ISEJECT(n) (SLOTP((n) - menu_top)[0] == 0 && !strcmp(FNAME(n), "\x01"))
+#define ISNEW(n) (SLOTP((n) - menu_top)[0] == 0 && !strcmp(FNAME(n), "\x7F"))
 static int menu_mode, menu_sel, menu_top;
 static int file_count, wn, wrank;
 static uint8_t wmode, wkeyed;
@@ -431,6 +456,7 @@ static void win_load(const char *key, int mode)
 	if (key) memmove(WKEY, key, SLOT);
 	file_count = wn = wrank = 0;
 	if (pick_loaded(pick)) win_add(0, "\x01");               // "Eject": sorts first
+	if (pick == P_TAPE) win_add(0, "\x7F");                  // "New blank tape": after the parent folder and the drives
 	if (!at_root(cur_dir)) win_add(0, "..");
 	else {
 		// at a drive's root: the other drives (cards and their further partitions)
@@ -636,8 +662,8 @@ static void draw_menu(void)
 		for (int i = 0; i < 13; i++) {
 			int n = menu_top + i;
 			if (i >= wn) break;
-			const char *ic = ISEJECT(n) ? IC_EJECT : ISDIR(n) ? (strcmp(FNAME(n), "..") ? IC_FOLDER : IC_PARENT) : pick == P_TAPE ? IC_TRACK : pick == P_SNA ? IC_FILE : IC_FLOPPY;
-			const char *nm = ISEJECT(n) ? (pick == P_TAPE ? "Take the tape out" : "Eject the disk") : !strcmp(FNAME(n), "..") ? "Parent folder" :
+			const char *ic = ISEJECT(n) ? IC_EJECT : ISNEW(n) ? IC_TRACK : ISDIR(n) ? (strcmp(FNAME(n), "..") ? IC_FOLDER : IC_PARENT) : pick == P_TAPE ? IC_TRACK : pick == P_SNA ? IC_FILE : IC_FLOPPY;
+			const char *nm = ISEJECT(n) ? (pick == P_TAPE ? "Take the tape out" : "Eject the disk") : ISNEW(n) ? "New blank tape" : !strcmp(FNAME(n), "..") ? "Parent folder" :
 			                 is_card_name(FNAME(n)) ? drive_name(FNAME(n)) : FNAME(n);
 			if (n == menu_sel) {
 				strlcpy_(v, scrolled(nm, 28), 29);
@@ -650,7 +676,7 @@ static void draw_menu(void)
 		osd_print(1, v, 0);
 		osd_style(1, ST_DIM);
 		osd_rule(1);
-		if (!file_count) osd_item(3, 0, pick == P_TAPE ? "No tapes here" : pick == P_SNA ? "No snapshots here" : "No disk images here", 0, 0, 0);
+		if (!file_count) osd_item(3, 0, pick == P_SNA ? "No snapshots here" : "No disk images here", 0, 0, 0);
 		draw_footer(pick == P_TAPE ? ".tap tapes" : pick == P_SNA ? ".sna snapshots" : ".dsk disks", 0);
 	}
 	osd_update();
@@ -695,6 +721,7 @@ static int menu_sel_of_pick(int p)
 static void unload(int p)
 {
 	if (p == P_DISKA || p == P_DISKB) disk_unmount(p - P_DISKA);
+	else if (p == P_TAPE) tape_blank();
 	path_[p][0] = 0;
 	if (last_kind == p) last_kind = 0xFF;
 	cfg_save();
@@ -858,7 +885,7 @@ static __attribute__((noinline)) void menu_key(int k)
 				unload(pick);
 				menu_mode = M_MAIN; menu_sel = menu_sel_of_pick(pick);
 			}
-			else if (ISDIR(menu_sel)) {
+			else if (ISDIR(menu_sel) && !ISNEW(menu_sel)) {
 				if (!strcmp(FNAME(menu_sel), "..")) { char *s = strrchr(cur_dir, '/'); if (s) *s = 0; }
 				else if (is_card_name(FNAME(menu_sel))) strlcpy_(cur_dir, FNAME(menu_sel), sizeof(cur_dir));
 				else { strlcat_(cur_dir, "/", sizeof(cur_dir)); strlcat_(cur_dir, FNAME(menu_sel), sizeof(cur_dir)); }
@@ -866,11 +893,18 @@ static __attribute__((noinline)) void menu_key(int k)
 			}
 			else {
 				static char path[PATH_LEN];
-				snprintf_(path, sizeof(path), "%s/%s", cur_dir, FNAME(menu_sel));
+				int p = pick, fresh = ISNEW(menu_sel);
+				if (!fresh) snprintf_(path, sizeof(path), "%s/%s", cur_dir, FNAME(menu_sel));
 				draw_footer("Loading...", 0); osd_update();
 				status_msg[0] = 0;
-				int p = pick;
 				menu_mode = M_MAIN; menu_sel = menu_sel_of_pick(p);
+				if (fresh) {
+					FIL f;
+					if (tape_create(&f, path, sizeof(path), cur_dir, "blank") != FR_OK || f_close(&f) != FR_OK) {
+						strlcpy_(status_msg, "Can't make a tape here", sizeof(status_msg));
+						break;
+					}
+				}
 				if (!running && !oric_start()) break;
 				int ok = (p == P_DISKA || p == P_DISKB) ? mount_disk(p - P_DISKA, path) : file_load(p, path);
 				if (ok) {
@@ -947,6 +981,44 @@ static void ss_poll(void)
 	if (osd_visible()) draw_menu();
 }
 
+// the programs the Oric has saved, once the cassette motor stops: onto the
+// tape that is in, or each into a new file (tape.c)
+static void tape_poll(void)
+{
+	static uint32_t seen, t;
+	static char file[PATH_LEN];
+	uint32_t count = CORE_STAT3 & (SAVE_BYTES - 1);
+	if (count != seen) { seen = count; t = millis(); return; }
+	if (!tape_waiting(count) || (CORE_STAT & (1u << 11)) || millis() - t < 50) return;
+	int how = tape_save(count, path_[P_TAPE], file, sizeof(file));
+	if (how == TS_NONE) return;
+	if (how == TS_ADDED) {
+		// the core's copy of the tape: the same, but longer
+		FIL fl;
+		if (f_open(&fl, file, FA_READ) == FR_OK) {
+			uint32_t size = f_size(&fl);
+			if (file_to_sram(&fl, SRAM_FC, size)) {
+				DL_LAST = size - 1;
+				cfg_shadow = (cfg_shadow & ~CC_DL_SNA) | CC_GROW;
+				core_write();
+				cfg_shadow |= CC_DL;  core_write();
+				delay_ms(1);
+				cfg_shadow &= ~CC_DL; core_write();
+				delay_ms(1);
+				cfg_shadow &= ~CC_GROW;
+				core_write();
+			}
+			f_close(&fl);
+		}
+	}
+	if (how == TS_CUT) strlcpy_(status_msg, "The save was cut short", sizeof(status_msg));
+	else if (how == TS_FAIL) strlcpy_(status_msg, "Can't save: is the card full?", sizeof(status_msg));
+	else snprintf_(status_msg, sizeof(status_msg), how == TS_NEW ? "New tape: %s" : "Saved on %s", basename_(file));
+	// (the file list's lines were in the scratch buffer)
+	if (osd_visible()) { if (menu_mode == M_FILES) win_start(0); draw_menu(); }
+	else if (how == TS_FAIL) menu_open();
+}
+
 // ------------------------------------------------------------ main
 static __attribute__((noinline)) void pick_home_card(void)
 {
@@ -997,6 +1069,7 @@ int main(void)
 		input_poll();
 		disk_poll();
 		ss_poll();
+		tape_poll();
 		POST = 0x80 | ((millis() >> 9) & 0x3F);
 		if (input_take_menu_toggle()) { if (osd_visible()) menu_close(); else menu_open(); }
 		if (input_take_reset()) { if (running) oric_reset(); else oric_start(); }

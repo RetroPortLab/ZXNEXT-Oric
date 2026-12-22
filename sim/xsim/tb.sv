@@ -2,6 +2,8 @@
 // Oric's text screen printed as it changes, and the last frame as a PPM.
 //   +rom=<hex> +cfg=<hex> +frames=<n> [+tapehex=<hex> +tape=<bytes>] [+disk=<name>]
 //   [+keys=<hex>: PS/2 codes typed from frame +keyat=]
+//   [+savetape: a blank tape is in, and what is saved goes on it, as fw/tape.c
+//   does it (all the bytes to <out>.sav too); with +check, a mksave.py ROM]
 `timescale 1ns/1ps
 module tb;
 reg clk_sys = 0, clk_mem = 0, reset = 1;
@@ -12,9 +14,9 @@ initial forever begin
 end
 initial #3000 reset = 0;
 wire [20:0] a; wire [15:0] dq_o, dq_oe; reg [15:0] dq_i = 0; wire oe_n, we_n, ub_n, lb_n;
-reg [15:0] mem [0:(1<<19)-1];
-always @* dq_i = (!oe_n && we_n) ? mem[a[18:0]] : 16'hDEAD;
-always @(posedge we_n) begin if (!lb_n) mem[a[18:0]][7:0] = dq_o[7:0]; if (!ub_n) mem[a[18:0]][15:8] = dq_o[15:8]; end
+reg [15:0] mem [0:(1<<20)-1];
+always @* dq_i = (!oe_n && we_n) ? mem[a[19:0]] : 16'hDEAD;
+always @(posedge we_n) begin if (!lb_n) mem[a[19:0]][7:0] = dq_o[7:0]; if (!ub_n) mem[a[19:0]][15:8] = dq_o[15:8]; end
 wire pe, hb, vb; wire [2:0] rgb;
 oricnext_core dut (
 	.clk_sys(clk_sys), .clk_mem(clk_mem), .reset(reset),
@@ -30,7 +32,7 @@ reg hb_d = 1, vb_d = 1; reg [2:0] fr [0:255][0:255];
 reg [255:0] line;
 reg [7:0] keys [0:63]; string keyf;
 initial begin
-	for (i = 0; i < (1<<19); i = i + 1) mem[i] = 0;
+	for (i = 0; i < (1<<20); i = i + 1) mem[i] = 0;
 	if ($value$plusargs("tapehex=%s", tapehex)) $readmemh(tapehex, mem, 0);
 	if (!$value$plusargs("rom=%s", rom)) rom = "roms.hex"; $readmemh(rom, mem, 'h20000);
 	if (!$value$plusargs("frames=%d", frames)) frames = 100;
@@ -50,6 +52,57 @@ initial if ($value$plusargs("keys=%s", keyf)) begin
 			dut.soc.key = {~dut.soc.key[10], 2'b00, keys[j]}; repeat (3) @(posedge vb);
 		end
 	end
+end
+// the firmware's part in saving
+integer tlen = 0, tail = 0, cnt, sf, q, bad; reg lead; reg [7:0] sb; string sname;
+task tape_end_set(input integer last, input integer how);       // (how: 24 grow, 5 no autorun)
+	begin
+		dut.soc.dl_last = last;
+		dut.soc.core_cfg[how] = 1; repeat (4) @(posedge clk_sys);
+		dut.soc.core_cfg[15] = 1; repeat (200) @(posedge clk_sys);
+		dut.soc.core_cfg[15] = 0; repeat (200) @(posedge clk_sys);
+		if (how == 24) dut.soc.core_cfg[how] = 0;
+	end
+endtask
+initial if ($test$plusargs("savetape")) begin
+	if (!$value$plusargs("out=%s", sname)) sname = "frame";
+	sf = $fopen({sname, ".sav"}, "w");
+	#1000000 tape_end_set(0, 5);
+	forever begin
+		repeat (2000) @(posedge clk_sys);
+		cnt = dut.core_status3[17:0];
+		if (cnt != tail && !dut.core_status[11]) begin
+			$display("%0t saved %0d bytes (%0d on the tape before)", $time / 1000000, cnt - tail, tlen);
+			lead = 1; q = 0;
+			for (; tail < cnt; tail = tail + 1) begin
+				sb = tail & 1 ? mem['h80000 + tail / 2][15:8] : mem['h80000 + tail / 2][7:0];
+				$fwrite(sf, "%02x\n", sb);
+				if (sb != 8'h16) lead = 0;
+				q = q + 1;
+				if (!lead || q <= 8) begin
+					if (tlen & 1) mem[tlen / 2][15:8] = sb; else mem[tlen / 2][7:0] = sb;
+					tlen = tlen + 1;
+				end
+			end
+			$fflush(sf);
+			tape_end_set(tlen - 1, 24);
+		end
+	end
+end
+initial if ($test$plusargs("check")) begin
+	wait (dut.reset_o == 0 && dut.ram.mem['h610] == 8'hAA);
+	bad = 0;
+	for (q = 0; q < 64; q = q + 1) begin
+		if (dut.ram.mem['h700 + q] !== (q ^ 8'h5A)) bad = bad + 1;
+		if (dut.ram.mem['h740 + q] !== (q ^ 8'hA5)) bad = bad + 1;
+	end
+	$display("CHECK names %c %c, %0d bytes wrong, tape %0d bytes, frame %0d: %s", dut.ram.mem['h680], dut.ram.mem['h681], bad, tlen, fn, bad ? "FAILED" : "PASSED");
+	$finish;
+end
+// (real time: most of the leader the cassette repeats, and its pauses, cut)
+always @(posedge clk_sys) if ($test$plusargs("check")) begin
+	if (dut.cassette.sync_count == 9'd4) dut.cassette.sync_count = 9'd490;
+	if (dut.cassette.wait_counter > 24'd240000) dut.cassette.wait_counter = 24'd240000;
 end
 task show;
 	integer r, c; reg [7:0] ch; string s;

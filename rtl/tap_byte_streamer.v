@@ -18,6 +18,7 @@ module tap_byte_streamer (
 	input         consume,
 	input         sync_request,
 	input         named_rewind,
+	input         saving,           // NEXTOric: a byte saved: the name was CSAVE's, not CLOAD's
 	input         start_rewind,
 	input         tape_load_pulse,
 	input         rewind,
@@ -92,6 +93,7 @@ always @(posedge clk_sys) begin
 		end
 		else begin
 			if (named_rewind) pending_named_rewind <= 1'b1;
+			else if (saving)  pending_named_rewind <= 1'b0;
 
 			case (state)
 				S_IDLE: begin

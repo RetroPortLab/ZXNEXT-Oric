@@ -17,7 +17,7 @@ $Out = (Resolve-Path $Out).Path
 Push-Location $Fw
 try {
 	$objs = @()
-	foreach ($s in 'main','disks','lib','sd','osd','input','fatfs/ff','fatfs/ffunicode') {
+	foreach ($s in 'main','disks','tape','lib','sd','osd','input','fatfs/ff','fatfs/ffunicode') {
 		$o = "$Out\$($s.Replace('/','\')).o"
 		[string[]]$x = @(); if ($s -eq 'lib') { $x = @('-Os') }
 		& $clang @C @x -c "$s.c" -o $o

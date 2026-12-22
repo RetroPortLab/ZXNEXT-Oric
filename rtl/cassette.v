@@ -5,6 +5,7 @@ module cassette(
   input reset,
   input rewind,
   input en,
+  input grow,      // NEXTOric: the tape has got longer (a program was saved on it)
   
   output reg [17:0] tape_addr,
   input [7:0] tape_data,
@@ -166,6 +167,11 @@ always @(posedge clk) begin
 			
 		 endcase
 
+		 // the tape's end isn't where it was: play on from here
+		 if (grow) begin
+			eof <= 2'd0;
+			if (en && state == IDLE) state <= WAIT;
+		 end
 
 	 end
 end

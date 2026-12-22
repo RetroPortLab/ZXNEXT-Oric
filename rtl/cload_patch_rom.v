@@ -55,6 +55,10 @@
 //           clear (its caller's BCS at $E4F9 is "LOAD ABORTED")
 //    $E696  SYNCTAPE    (the Atmos's $E735)
 //  Ultra has no Oric-1 patch: the core uses Fast for it.
+//
+//  Fast and Ultra also make saving quick: PUTTAPEBYTE ($E65E, the Oric-1's
+//  $E5C6) returns after its STA $2F, which is where oricatmos.vhd takes the
+//  byte (tap_put).
 //============================================================================
 
 module cload_patch_rom (
@@ -74,13 +78,17 @@ wire in_fast_sync        = ~oric1 && (rom_addr >= 14'h2735) && (rom_addr <= 14'h
 wire in_o1_getbyte       =  oric1 && (rom_addr >= 14'h2630) && (rom_addr <= 14'h263F);
 wire in_o1_sync          =  oric1 && (rom_addr >= 14'h2696) && (rom_addr <= 14'h2698);
 
-assign patch_active = (ultra_enable && in_cload_trampoline) ||
+wire in_put = (rom_addr == (oric1 ? 14'h25C8 : 14'h2660));   // (the TXA after STA $2F)
+
+assign patch_active = ((ultra_enable || fast_enable) && in_put) ||
+                      (ultra_enable && in_cload_trampoline) ||
                       (fast_enable && (in_fast_getbyte || in_fast_sync || in_o1_getbyte || in_o1_sync));
 reg [7:0] data_r;
 always @(*) begin
 	data_r = 8'hEA; // NOP default for patched padding bytes.
 
-	if (fast_enable && in_o1_getbyte) begin
+	if (in_put) data_r = 8'h60; // RTS
+	else if (fast_enable && in_o1_getbyte) begin
 		case (rom_addr[3:0])
 			4'h0: data_r = 8'h98; // TYA
 			4'h1: data_r = 8'h48; // PHA

@@ -6,11 +6,11 @@ rem \machines\oric (made if missing, with its core.cfg and core.nxi), and
 rem makes \oric for the ROMs, tapes, disks and snapshots.
 rem The BASIC ROMs aren't in the release (0.4): users supply their own.
 rem A card here gets them from sdcard\oric if they are there and the card has none.
-rem This file is named for the version (build_all_0.4.bat now) and is renamed
+rem This file is named for the version (build_all_0.5.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after the version in fw\main.c:
-rem release\ZXNEXT-Oric v0.4\ (the files as they go on the SD card) and
-rem release\ZXNEXT-Oric v0.4.zip.
+rem release\ZXNEXT-Oric v0.5\ (the files as they go on the SD card) and
+rem release\ZXNEXT-Oric v0.5.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -30,11 +30,11 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: VERSION in fw\main.c ("NEXTOric 0.4" -> ZXNEXT-Oric v0.4)
+rem ---- the release name: VERSION in fw\main.c ("NEXTOric 0.5" -> ZXNEXT-Oric v0.5)
 set REL=
 for /f tokens^=2^ delims^=^" %%V in ('findstr /c:"#define VERSION " "..\fw\main.c"') do set "REL=%%V"
 if not defined REL set "REL=NEXTOric 0.0"
-rem ("NEXTOric 0.4" -> ZXNEXT-Oric v0.4: every release zip is ZXNEXT-<Machine> v<version>.zip)
+rem ("NEXTOric 0.5" -> ZXNEXT-Oric v0.5: every release zip is ZXNEXT-<Machine> v<version>.zip)
 for /f "tokens=2" %%A in ("!REL!") do set "VER=%%A"
 set "REL=ZXNEXT-Oric v!VER!"
 echo Release: !REL!

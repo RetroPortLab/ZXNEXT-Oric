@@ -47,6 +47,7 @@
 #define IMG_SIZE    REG(0x27)
 #define SRAM_RD     REG(0x2B)   // write: read the word at DL_ADDR; read: the word (the address steps)
 #define DL_LAST     REG(0x2C)   // a download's last byte
+#define CORE_STAT3  REG(0x28)   // [17:0] bytes the Oric has saved to tape, counting round SRAM_SAVE
 #define CORE_CFG2   REG(0x2D)   // [7:0] the pad buttons that are Fire
 
 #define BTN_DRIVE  (1u << 16)   // "Drive" / DivMMC button
@@ -71,11 +72,14 @@
 #define CC_DISKWP     (1u << 21)
 #define CC_REWIND     (1u << 22)
 #define CC_JOYOFF     (1u << 23)
+#define CC_GROW       (1u << 24)  // with CC_DL: the tape has got longer
 
 // SRAM (word addresses: next/oricnext_core.v)
 #define SRAM_FC     0x000000u   // the file cache (192 KB)
 #define SRAM_ROM(n) (0x020000u + (uint32_t)(n) * 0x2000u)
 #define SRAM_SS(n)  (0x040000u + (uint32_t)(n) * 0x10000u)
+#define SRAM_SAVE   0x080000u   // the bytes saved to tape
+#define SAVE_BYTES  0x40000u    // ... 256 KB of them, round and round
 
 static inline uint32_t millis(void) { return MS_TIMER; }
 void delay_ms(uint32_t ms);

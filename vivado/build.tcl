@@ -62,7 +62,7 @@ read_verilog [list \
 	$root/next/osd.v ]
 read_verilog -sv [glob $root/next/hdmi/*.sv]
 
-# the firmware: 13 block RAMs of 1K words, fw_a.hex ... (the newer of a
+# the firmware: 14 block RAMs of 1K words, fw_a.hex ... (the newer of a
 # local fw/build and the committed fw/hex copy)
 set fwdir $root/fw/hex
 if {[file exists $root/fw/build/fw_a.hex] && [file mtime $root/fw/build/fw_a.hex] > [file mtime $fwdir/fw_a.hex]} {

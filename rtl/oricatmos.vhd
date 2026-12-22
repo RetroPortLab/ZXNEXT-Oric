@@ -167,7 +167,13 @@ ENTITY oricatmos IS
 		-- notifies the streamer before the ROM starts raw byte reads.
 		tape_byte_enable : IN  STD_LOGIC := '0';
 		tap_sync_request : OUT STD_LOGIC;
-		tap_byte_consume : OUT STD_LOGIC
+		tap_byte_consume : OUT STD_LOGIC;
+
+		-- NEXTOric: what the ROM saves. tape_put_fast makes PUTTAPEBYTE
+		-- return at once (cload_patch_rom.v); tap_put pulses for one clock
+		-- with each byte it is given, in every tape mode.
+		tap_put         : OUT STD_LOGIC;
+		tap_put_data    : OUT STD_LOGIC_VECTOR(7 DOWNTO 0)
 	);
 END;
 
@@ -247,6 +253,9 @@ ARCHITECTURE RTL OF oricatmos IS
 
 	SIGNAL tap_sync_ad : STD_LOGIC_VECTOR(13 DOWNTO 0);
 	SIGNAL tap_byte_ad : STD_LOGIC_VECTOR(13 DOWNTO 0);
+	SIGNAL tap_put_ad : STD_LOGIC_VECTOR(13 DOWNTO 0);
+	SIGNAL tap_put_arm : STD_LOGIC := '0';
+	SIGNAL tap_put_wr : STD_LOGIC := '0';
 	SIGNAL swnmi : STD_LOGIC;
 	SIGNAL swrst : STD_LOGIC;
 
@@ -768,6 +777,34 @@ BEGIN
 	                         AND cont_ROMDISn = '1'
 	                         AND cpu_ad(13 DOWNTO 0) = tap_byte_ad
 	                    ELSE '0';
+
+	-- NEXTOric: CSAVE and STORE give every byte to the ROM's PUTTAPEBYTE
+	-- ($E65E, the Oric-1's $E5C6), whose first instruction is STA $2F. Its
+	-- opcode fetch (Sync: the RTS before it reads the same address too, and
+	-- throws it away) arms this, and the write to $002F is the byte, given
+	-- out as the write ends.
+	tap_put_ad <= STD_LOGIC_VECTOR(TO_UNSIGNED(16#25C6#, 14)) WHEN rom = "01" ELSE STD_LOGIC_VECTOR(TO_UNSIGNED(16#265E#, 14));
+	PROCESS (CLK_IN)
+	BEGIN
+		IF rising_edge(CLK_IN) THEN
+			tap_put <= '0';
+			tap_put_wr <= '0';
+			IF RESETn = '0' THEN
+				tap_put_arm <= '0';
+			ELSIF ula_phi2 = '1' AND cpu_rw = '1' AND cpu_sync = '1'
+			      AND ula_CSROMn = '0' AND cont_MAPn = '1' AND cont_ROMDISn = '1'
+			      AND cpu_ad(13 DOWNTO 0) = tap_put_ad THEN
+				tap_put_arm <= '1';
+			ELSIF ula_phi2 = '1' AND cpu_rw = '0' AND tap_put_arm = '1'
+			      AND cpu_ad(15 DOWNTO 0) = X"002F" THEN
+				tap_put_wr <= '1';
+				tap_put_data <= cpu_do;
+			ELSIF tap_put_wr = '1' THEN
+				tap_put_arm <= '0';
+				tap_put <= '1';
+			END IF;
+		END IF;
+	END PROCESS;
 
 	PROCESS (CLK_IN)
 	BEGIN

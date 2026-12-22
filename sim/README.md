@@ -10,5 +10,9 @@
   `host_stub.sv` in place of the control CPU: it loads a tape and serves the
   disks' sectors.  `build.ps1` compiles it, `mkhex.py` makes the ROM, tape
   and disk files, `run.ps1` runs one case and leaves the Oric's screen as text.
+  `mksave.py` makes ROMs that save two programs to tape and load them back
+  (`+savetape +check`), in a few minutes instead of a whole session in BASIC.
+- `tape_test.c`: `fw/tape.c` (what is saved becomes a `.tap`) on the PC, with
+  the real FatFs on a disk in memory; how to build it is at its top.
 - `tbv.v`, `hdmi_stub.v`: Icarus bench of `next/video_oric.v` with a test
   pattern, checking the 480p scaling.

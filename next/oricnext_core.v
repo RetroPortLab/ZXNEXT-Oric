@@ -37,6 +37,8 @@
 //   [21]    the disks are write protected
 //   [22]    rewind the tape (held: the firmware sets it, then clears it)
 //   [23]    the joysticks held off (the menu is open)
+//   [24]    with [15]: the tape in the file cache has got longer (a program
+//           was saved on it): only its end changes, nothing is rewound
 // core_cfg2 (register 0x2D): [7:0] the pad buttons that are Fire, a bit
 //   each: B, C, A, X, Y, Z, Start, Mode
 //
@@ -45,11 +47,14 @@
 //   [9] a tape is loaded, [10] the disk light, [11] the cassette motor,
 //   [12] the save state hot keys are allowed
 // core_status2 (0x1E): [8:0] the picture's lines a frame
+// core_status3 (0x28): [17:0] how many bytes the Oric's ROM has saved to tape
+//   (CSAVE, STORE), counting round: the last 256 K of them are in the SRAM
 //
 // SRAM map (bytes; a 16-bit word holds an even byte in its low half):
 //   0x000000  the file cache, 192 KB
 //   0x040000  the BASIC ROMs: Atmos, Oric-1, Pravetz 8D, 16 KB each
 //   0x080000  the save state slots, 128 KB each (MiSTer's 2 MB DDR slots)
+//   0x100000  the bytes saved to tape, 256 KB, round and round
 //
 // GPL-3.0 (Oric.sv: GPL-2.0 or later)
 
@@ -150,9 +155,9 @@ wire soc_sd_cs_n, soc_sd_card, soc_flash;
 assign sd_cs_n  = soc_sd_cs_n |  soc_sd_card | soc_flash;
 assign sd_cs1_n = soc_sd_cs_n | ~soc_sd_card | soc_flash;
 
-wire [31:0] core_status, core_status2;
+wire [31:0] core_status, core_status2, core_status3;
 
-localparam FW_WORDS = 13312;    // 52 KB, 13 block RAMs (fw_a.hex ... fw_m.hex)
+localparam FW_WORDS = 14336;    // 56 KB, 14 block RAMs (fw_a.hex ... fw_n.hex)
 host_soc #(
 	.RAM_WORDS(FW_WORDS),
 	.MS_DIV   (23999),          // 24 MHz: 24000 clocks a ms
@@ -189,7 +194,7 @@ host_soc #(
 	.core_cfg     (core_cfg),
 	.core_status  (core_status),
 	.core_status2 (core_status2),
-	.core_status3 (32'd0),
+	.core_status3 (core_status3),
 	.dl_req_t     (dl_req_t),
 	.dl_ack_t     (dl_ack_t),
 	.dl_rd        (dl_rd),
@@ -253,6 +258,7 @@ wire [1:0] lp_mode          = status[20:19];
 wire       disks_wp         = status[21];
 wire       tapeRewind       = status[22];
 wire       joy_off          = status[23];
+wire       dl_grow          = status[24];
 wire       tapeUseADC       = 1'b0;
 wire       oric1            = (rom_sel == 2'd1);
 // (Ultra's patches are for the Atmos's ROM: the Oric-1 loads Fast instead)
@@ -312,7 +318,7 @@ always @(posedge clk_sys) begin
 end
 
 // ------------------------------------------------------------------ the Oric (Oric.sv)
-wire        tap_load_pulse = ioctl_downlD && ~ioctl_download && load_tape;
+wire        tap_load_pulse = ioctl_downlD && ~ioctl_download && load_tape && ~dl_grow;
 wire        tap_autorun_active;
 wire [10:0] tap_autorun_ps2_key;
 wire [10:0] kbd_ps2_key = tap_autorun_active ? tap_autorun_ps2_key : ps2_key;
@@ -475,6 +481,8 @@ wire        c000_we;
 wire  [7:0] c000_data;
 wire        named_cload_we;
 wire        tap_sync_request;
+wire        tap_put;
+wire  [7:0] tap_put_data;
 
 oricatmos oricatmos
 (
@@ -580,7 +588,9 @@ oricatmos oricatmos
 	.named_cload_we   (named_cload_we),
 	.tape_byte_enable (tape_mode_fast),
 	.tap_sync_request (tap_sync_request),
-	.tap_byte_consume (tap_byte_consume)
+	.tap_byte_consume (tap_byte_consume),
+	.tap_put          (tap_put),
+	.tap_put_data     (tap_put_data)
 );
 
 // the model (MiSTer's rom_sel: 0 Atmos, 1 Oric-1, 2 Pravetz 8D), taken at reset
@@ -654,7 +664,7 @@ wire [7:0]  filecache_q;
 wire [7:0]  tape_data = filecache_q;
 wire [7:0]  snap_cache_q = filecache_q;
 
-wire file_download_active   = ioctl_download && (load_tape || load_sna);
+wire file_download_active   = ioctl_download && (load_tape || load_sna) && ~dl_grow;
 wire file_download_in_range = load_tape ? (ioctl_addr < TAP_CACHE_NUMWORDS) :
                               load_sna  ? (ioctl_addr < FILE_CACHE_NUMWORDS) :
                                           1'b0;
@@ -701,12 +711,19 @@ always @(posedge clk_sys) begin
 	if(ioctl_downlD && ~ioctl_download && load_sna) sna_loaded <= 1'b1;
 end
 
+// a program is being saved: the motor is on, but the tape isn't played
+reg tape_saving = 1'b0;
+always @(posedge clk_sys)
+	if (reset_o | ~cas_relay) tape_saving <= 1'b0;
+	else if (tap_put)         tape_saving <= 1'b1;
+
 wire casdout;
 cassette cassette (
 	.clk(clk_sys),
 	.reset(reset_o),
-	.rewind(tapeRewind | (load_tape && ioctl_download)),
-	.en(cas_relay && tape_loaded && ~tapeUseADC && tape_mode_off),
+	.rewind(tapeRewind | (load_tape && ioctl_download && ~dl_grow)),
+	.en(cas_relay && tape_loaded && ~tapeUseADC && tape_mode_off && ~tape_saving),
+	.grow(load_tape && ioctl_download && dl_grow),
 	.tape_addr(tape_addr),
 	.tape_data(tape_data),
 	.tape_end(tape_end),
@@ -736,6 +753,7 @@ tap_byte_streamer tap_byte_streamer (
 	.consume        (tap_byte_consume && tape_mode_fast && tape_loaded),
 	.sync_request   (tap_sync_request && tape_mode_fast && tape_loaded),
 	.named_rewind   (named_cload_rewind),
+	.saving         (tap_put),
 	.start_rewind   (tap_start_rewind && tape_mode_fast && tape_loaded),
 	.tape_load_pulse(tap_load_pulse),
 	.rewind         (tapeRewind),
@@ -861,6 +879,14 @@ always @(posedge clk_sys) if (ss_info_req) begin ss_msg <= ss_info; ss_info_t <=
 assign core_status  = {19'd0, allow_ss, cas_relay, led_disk, tape_loaded, ss_info_t, ss_msg};
 assign core_status2 = {23'd0, vid_lines};
 
+// ------------------------------------------------------------------ saving to tape
+// Each byte the ROM saves goes into the SRAM in slot B (below); the firmware
+// makes the .tap file from them when the motor stops.
+reg  [17:0] sav_cnt = 0;
+reg   [7:0] sav_data = 0;
+reg         sav_pend = 0;
+assign core_status3 = {14'd0, sav_cnt};
+
 // ------------------------------------------------------------------ SRAM
 // Two accesses in every clk_sys clock, sequenced by clk_mem (four steps a
 // clock, in phase with it):
@@ -886,12 +912,13 @@ assign core_status2 = {23'd0, vid_lines};
 // (four SRAM words each), the host port's words, else the ROM
 localparam [20:0] ROM_W  = 21'h020000;    // word address of 0x040000
 localparam [20:0] SS_W   = 21'h040000;    // word address of 0x080000
+localparam [20:0] SAVE_W = 21'h080000;    // word address of 0x100000
 
 reg         b_we = 0;
 reg  [20:0] b_addr = 0;
 reg  [15:0] b_data = 0;
 reg   [1:0] b_be = 2'b11;
-reg   [1:0] b_kind = 0, b_kind1 = 0;      // 0 ROM, 1 save state, 2 host
+reg   [1:0] b_kind = 0, b_kind1 = 0;      // 0 ROM, 1 save state, 2 host, 3 a byte saved to tape
 reg         b_odd = 0, b_odd1 = 0;        // the ROM byte is the word's high half
 wire [15:0] b_q;
 
@@ -929,10 +956,21 @@ always @(posedge clk_sys) begin
 		ddr_wbe  <= ss_ddr_be;
 	end
 
+	if (tap_put) begin sav_pend <= 1; sav_data <= tap_put_data; end
+
 	// this clock's slot B
 	b_kind1 <= b_kind;
 	b_odd1  <= b_odd;
-	if (ddr_busy && !ddr_sent) begin
+	if (sav_pend) begin
+		b_kind <= 2'd3;
+		b_we   <= 1;
+		b_addr <= SAVE_W + {4'd0, sav_cnt[17:1]};
+		b_data <= {sav_data, sav_data};
+		b_be   <= {sav_cnt[0], ~sav_cnt[0]};
+		sav_cnt  <= sav_cnt + 1'd1;
+		sav_pend <= 0;
+	end
+	else if (ddr_busy && !ddr_sent) begin
 		b_kind <= 2'd1;
 		b_we   <= ~ddr_rnw;
 		b_addr <= ddr_base + {19'd0, ddr_w};
