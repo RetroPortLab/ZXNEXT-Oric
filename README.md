@@ -1,4 +1,4 @@
-# ZXNEXT-Oric v0.6
+# ZXNEXT-Oric v0.7
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 

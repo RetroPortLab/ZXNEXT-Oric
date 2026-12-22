@@ -14,8 +14,9 @@
 #include "fatfs/ff.h"
 #include "disks.h"
 #include "tape.h"
+#include "version.h"   // (0.7) made from ../VERSION by the Makefile
 
-#define VERSION "NEXTOric 0.6"
+#define VERSION "NEXTOric " CORE_VERSION
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3

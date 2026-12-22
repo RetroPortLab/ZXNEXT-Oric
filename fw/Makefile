@@ -4,10 +4,10 @@ CC      := clang
 LD      := ld.lld
 OBJCOPY := llvm-objcopy
 TARGET  := --target=riscv32-unknown-elf -march=rv32ic_zmmul -mabi=ilp32
-CFLAGS  := $(TARGET) -Oz -ffreestanding -fno-common -fno-strict-aliasing -ffunction-sections -fdata-sections \
-           $(EXTRA) -Wall -Wno-unused-function -Wno-initializer-overrides -Wno-empty-body -I. -Ifatfs -Iinclude
-SRCS    := main.c disks.c tape.c lib.c sd.c osd.c input.c fatfs/ff.c fatfs/ffunicode.c
 B       ?= build
+CFLAGS  := $(TARGET) -Oz -ffreestanding -fno-common -fno-strict-aliasing -ffunction-sections -fdata-sections \
+           $(EXTRA) -Wall -Wno-unused-function -Wno-initializer-overrides -Wno-empty-body -I. -Ifatfs -Iinclude -I$(B)
+SRCS    := main.c disks.c tape.c lib.c sd.c osd.c input.c fatfs/ff.c fatfs/ffunicode.c
 # 56 KB in 14 block RAMs of 1K x 32 (fw_a.hex ... fw_n.hex)
 FWWORDS := 14336
 LDS     := link.ld
@@ -15,13 +15,18 @@ OBJS    := $(patsubst %.c,$(B)/%.o,$(SRCS)) $(B)/start.o
 
 all: $(B)/fw.hex
 
-$(B)/%.o: %.c $(wildcard *.h fatfs/*.h)
+# (0.7) the version comes from ../VERSION, the one place it is written
+$(B)/version.h: ../VERSION
+	@mkdir -p $(B)
+	printf '#define CORE_VERSION "%s"\n' "$$(tr -d ' \r\n' < ../VERSION)" > $@
+
+$(B)/%.o: %.c $(wildcard *.h fatfs/*.h) $(B)/version.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # (lib.c at -Os: -Oz calls libgcc helpers for its 64-bit shifts; input.c
 # has none since 0.18 and builds at -Oz with the rest)
-$(B)/lib.o: $(B)/%.o: %.c $(wildcard *.h)
+$(B)/lib.o: $(B)/%.o: %.c $(wildcard *.h) $(B)/version.h
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -Os -c $< -o $@
 

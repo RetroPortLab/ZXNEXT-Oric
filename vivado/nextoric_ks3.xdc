@@ -10,7 +10,7 @@ set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 4 [current_design]
 set_property BITSTREAM.CONFIG.SPI_FALL_EDGE YES [current_design]
 set_property BITSTREAM.CONFIG.CONFIGFALLBACK DISABLE [current_design]
 set_property BITSTREAM.CONFIG.NEXT_CONFIG_REBOOT DISABLE [current_design]
-set_property BITSTREAM.CONFIG.USERID 0x4F524943 [current_design]
+# (0.7) the UserID is the version now, set by build.tcl from ../VERSION
 
 create_clock -period 20.000 -name clk50 [get_ports clock_50_i]
 
