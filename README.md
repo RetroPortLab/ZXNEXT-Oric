@@ -1,4 +1,4 @@
-# ZXNEXT-Oric v0.5
+# ZXNEXT-Oric v0.6
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
@@ -28,7 +28,7 @@ Some disks don't hold the disk system (Sedoric) themselves, and starting from on
 
 ## Using it
 
-**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard, Start + Z on a Mega Drive pad, or the Drive button.
+**Open the menu:** F12 on a PS/2 keyboard, EXTEND + ENTER on the Next's keyboard (or CAPS SHIFT + SYMBOL SHIFT + ENTER), Start + Z on a Mega Drive pad, or the Drive button.
 
 **Main menu:**
 - **Tape:** choose a `.tap` file. The Oric resets and loads it. Press left to take the tape out. **New blank tape** in the list makes an empty tape in the folder you are in (`blank.tap`, then `blank_2.tap` and so on) and puts it in.
@@ -37,7 +37,7 @@ Some disks don't hold the disk system (Sedoric) themselves, and starting from on
 - **Save state / Load state:** left and right choose the slot (1 to 4), Enter saves or loads it. A tape, disk or snapshot must be loaded first. The save states are kept in `\oric\saves` on the SD card.
 - **Reset the Oric**
 - **Machine:** the model (Oric Atmos, Oric-1, Pravetz 8D), how tapes load (fast, ultra fast or real time), tape autorun, the tape's sound, rewind the tape (the Oric-1 looks for a named program forwards only, so rewind first if it is earlier on the tape), the disk controller (automatic, off or on), and whether disks can be written to.
-- **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, the Fire button (press Enter, then the pad button you want), and a key for each other pad button (press Enter, then the key; left clears it). Default buttons puts them back: B is Fire, C is Space, A is Return.
+- **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, how the Next's keyboard types (Spectrum or Oric, see below), the Fire button (press Enter, then the pad button you want), and a key for each other pad button (press Enter, then the key; left clears it). Default buttons puts them back: B is Fire, C is Space, A is Return.
 - **Picture:** HDMI at 720p or 480p, the picture's shape at 720p (TV 4:3 or sharp, square pixels), scanlines, and the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB).
 - **Sound:** mono or stereo (ABC or ACB, how the three sound channels are spread), a low-pass filter for a softer sound, and HDMI sound on or off.
 - **At start:** the last game (the core loads your last tape or snapshot, and your disks, when it starts) or BASIC.
@@ -52,10 +52,27 @@ The core remembers your settings, tapes and disks for next time.
 - The next time you open the menu, its bottom line says where the program was saved. Wait a second after `Ready` comes back before switching off.
 - Saving is quick with fast and ultra fast tape loading, and takes as long as a real cassette in real time.
 
-**Keys on the Next's keyboard:**
-- CAPS SHIFT is SHIFT, SYMBOL SHIFT is CTRL, GRAPH is FUNCT, EDIT is ESC, BREAK is the Oric's break (NMI).
-- INV VIDEO is `-` and TRUE VIDEO is `=`.
-- EXTEND + V, B, N, M give `/`, `\`, `[` and `]`.
+**Keys on the Next's keyboard:** it types the way a Spectrum does, so every key can also be reached on a keyboard with only the Spectrum's 40 keys.
+
+| Press | For |
+|---|---|
+| CAPS SHIFT + a letter | that letter with SHIFT |
+| CAPS SHIFT + 5, 6, 7, 8 (or the arrow keys) | the arrows |
+| CAPS SHIFT + 0 (DELETE) | DEL |
+| CAPS SHIFT + 1 (EDIT) | ESC |
+| CAPS SHIFT + 2 (CAPS LOCK) | capitals on or off (the Oric's CTRL + T) |
+| CAPS SHIFT + 3 (TRUE VIDEO) | SHIFT by itself |
+| CAPS SHIFT + 4 (INV VIDEO) | FUNCT |
+| CAPS SHIFT + 9 (GRAPH) | CTRL: hold it and press the other key, so GRAPH + C is CTRL + C |
+| CAPS SHIFT + SPACE (BREAK) | the Oric's break (NMI) |
+| SYMBOL SHIFT + a key | the symbol printed on it: 1 to 0 `! @ # $ % & ' ( ) _`, P `"`, O `;`, Z `:`, C `?`, V `/`, B `*`, N `,`, M `.`, H `^`, J `-`, K `+`, L `=`, R `<`, T `>`, X the pound sign |
+| EXTEND, then a letter | S `\|`, D `\`, F `{`, G `}`, Y `[`, U `]` |
+| EXTEND held, with 1 to 4 / 5 to 8 | save / load a state in slots 1 to 4 |
+| EXTEND, then ENTER | the menu |
+
+CAPS SHIFT and SYMBOL SHIFT together are EXTEND too. The Oric shows `_` as a pound sign. On the Pravetz 8D, `^`, `_`, `]`, `}` and the pound sign can't be typed.
+
+Some games use SHIFT or CTRL as a button. For those, choose **Controls > Next keyboard: Oric**: CAPS SHIFT is then SHIFT, SYMBOL SHIFT is CTRL, GRAPH is FUNCT, EDIT is ESC, BREAK is the Oric's break, INV VIDEO is `-`, TRUE VIDEO is `=`, and EXTEND + V, B, N, M give `/`, `\`, `[` and `]`.
 
 **On a PS/2 keyboard:** Alt is FUNCT, F10 is break (NMI), F11 resets the Oric. F1 to F4 save a state in slots 1 to 4 and F5 to F8 load it.
 

@@ -15,7 +15,7 @@
 #include "disks.h"
 #include "tape.h"
 
-#define VERSION "NEXTOric 0.5"
+#define VERSION "NEXTOric 0.6"
 
 // Drives: 0: and 1: are the first FAT32 or exFAT partition of SD0 (the card the
 // Next boots from) and SD1; 2: and 3: are SD0's partitions 2 and 3
@@ -48,6 +48,7 @@ static uint8_t disk_write = 1;
 static uint8_t joyif = 2;        // joystick interface: 0 none, 1 PASE, 2 IJK
 static uint8_t mdpad = 1;        // Mega Drive pads
 static uint8_t joyswap;          // player 1 on the right-hand port
+static uint8_t kb_oric;          // the Next's keyboard the Oric's way (as up to 0.5), not the Spectrum's
 static uint8_t fire_btn;         // the pad button that is Fire: B C Z Y X A Start Mode
 static const uint16_t key_default[8] = { 0, 0x029, 0, 0, 0, 0x05A, 0, 0 };   // C Space, A Return
 static uint16_t pad_key[8] = { 0, 0x029, 0, 0, 0, 0x05A, 0, 0 };
@@ -76,7 +77,8 @@ static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 	{ "disk_controller", &fdc, 2 }, { "disk_writes", &disk_write, 1 }, { "joystick_interface", &joyif, 2 },
 	{ "megadrive_pads", &mdpad, 1 }, { "swap_ports", &joyswap, 1 }, { "fire_button", &fire_btn, 7 },
 	{ "aspect43", &aspect43, 1 }, { "scanlines", &scanlines, 3 }, { "sound", &stereo, 2 }, { "lowpass", &lowpass, 2 },
-	{ "hdmi_audio", &hdmi_audio, 1 }, { "autoload", &autoload, 1 }, { "last", &last_kind, 255 },
+	{ "hdmi_audio", &hdmi_audio, 1 }, { "autoload", &autoload, 1 }, { "next_keyboard_oric", &kb_oric, 1 },
+	{ "last", &last_kind, 255 },
 };
 #define CFG_NUMS (sizeof(cfg_num) / sizeof(cfg_num[0]))
 
@@ -173,6 +175,8 @@ static void core_write(void)
 	CORE_CFG = c;
 	CORE_CFG2 = 1u << (fire_btn & 7);
 	input_pad_keys(pad_key);
+	input_spectrum_keys(!kb_oric);
+	input_pravetz(model == 2);
 }
 
 // ------------------------------------------------------------ the SRAM
@@ -489,7 +493,7 @@ static void win_start(const char *name)
 enum { M_MAIN, M_FILES, M_MACH, M_CTRL, M_VIDEO, M_SOUND };
 enum { MI_TAPE, MI_DISKA, MI_DISKB, MI_SNA, MI_SAVE, MI_LOAD, MI_RESET, MI_MACH, MI_CTRL, MI_VIDEO, MI_SOUND, MI_AUTO, MI_EXIT, MAIN_ITEMS };
 enum { HI_MODEL, HI_TAPE, HI_AUTORUN, HI_TVOL, HI_REWIND, HI_FDC, HI_DWRITE, HI_BACK, MACH_ITEMS };
-enum { CI_JOYIF, CI_MDPAD, CI_SWAP, CI_FIRE, CI_KEY0, CI_DEFAULT = CI_KEY0 + 7, CI_BACK, CTRL_ITEMS };
+enum { CI_JOYIF, CI_MDPAD, CI_SWAP, CI_NKB, CI_FIRE, CI_KEY0, CI_DEFAULT = CI_KEY0 + 7, CI_BACK, CTRL_ITEMS };
 enum { VI_HDMI, VI_SHAPE, VI_SCAN, VI_VGA, VI_BACK, VIDEO_ITEMS };
 enum { SI_STEREO, SI_LOWPASS, SI_AUDIO, SI_BACK, SOUND_ITEMS };
 static const uint8_t item_pick[4] = { P_TAPE, P_DISKA, P_DISKB, P_SNA };
@@ -617,6 +621,7 @@ static void draw_menu(void)
 		osd_item(1 + CI_JOYIF, IC_JOYSTICK, "Joystick interface", joyif_names[joyif], menu_sel == CI_JOYIF, 1);
 		osd_item(1 + CI_MDPAD, IC_JOYSTICK, "Mega Drive pads", mdpad ? "on" : "off", menu_sel == CI_MDPAD, 1);
 		osd_item(1 + CI_SWAP,  IC_JOYSTICK, "Player 1", joyswap ? "right port" : "left port", menu_sel == CI_SWAP, 1);
+		osd_item(1 + CI_NKB,   IC_KEYBOARD, "Next keyboard", kb_oric ? "Oric" : "Spectrum", menu_sel == CI_NKB, 1);
 		osd_item(1 + CI_FIRE,  IC_JOYSTICK, "Fire button", learning == 1 ? "press a button" : btn_names[fire_btn & 7], menu_sel == CI_FIRE, 0);
 		for (int i = 0; i < 7; i++) {
 			int b = ctrl_btn[i], sel = menu_sel == CI_KEY0 + i;
@@ -626,7 +631,7 @@ static void draw_menu(void)
 		}
 		osd_item(1 + CI_DEFAULT, IC_RESET, "Default buttons", 0, menu_sel == CI_DEFAULT, 0);
 		osd_item(1 + CI_BACK, IC_EXIT, "Back", 0, menu_sel == CI_BACK, 0);
-		osd_rule(1 + CI_SWAP); osd_rule(1 + CI_FIRE); osd_rule(1 + CI_KEY0 + 6);
+		osd_rule(1 + CI_NKB); osd_rule(1 + CI_FIRE); osd_rule(1 + CI_KEY0 + 6);
 		draw_footer(learning == 1 ? "Press the pad button for Fire" : learning == 2 ? "Press the key for this button" :
 		            menu_sel >= CI_KEY0 && menu_sel < CI_DEFAULT ? "Enter set   \x1e none" :
 		            menu_sel == CI_FIRE ? "Enter, then press a pad button" : menu_sel >= CI_DEFAULT ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", 0);
@@ -807,6 +812,7 @@ static __attribute__((noinline)) void menu_key(int k)
 			if (menu_sel == CI_JOYIF)      joyif = (joyif + (d < 0 ? 2 : 1)) % 3;
 			else if (menu_sel == CI_MDPAD) mdpad = !mdpad;
 			else if (menu_sel == CI_SWAP)  joyswap = !joyswap;
+			else if (menu_sel == CI_NKB)   { input_membrane_release(); kb_oric = !kb_oric; }
 			else if (menu_sel == CI_FIRE)  { if (k == MK_ENTER) { learning = 1; input_pad_learn(1); } }
 			else if (menu_sel >= CI_KEY0 && menu_sel < CI_DEFAULT) {
 				int b = ctrl_btn[menu_sel - CI_KEY0];

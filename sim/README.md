@@ -14,5 +14,8 @@
   (`+savetape +check`), in a few minutes instead of a whole session in BASIC.
 - `tape_test.c`: `fw/tape.c` (what is saved becomes a `.tap`) on the PC, with
   the real FatFs on a disk in memory; how to build it is at its top.
+- `keys_test.py`, `keys_test.c`: every key of the Next's keyboard with each
+  shift, through the real `fw/input.c`, the matrix in `rtl/keyboard.sv` and the
+  ROMs' key tables, for the three models.
 - `tbv.v`, `hdmi_stub.v`: Icarus bench of `next/video_oric.v` with a test
   pattern, checking the 480p scaling.

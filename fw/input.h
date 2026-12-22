@@ -12,6 +12,9 @@ enum { MK_UP = 0x100, MK_DOWN, MK_LEFT, MK_RIGHT, MK_ENTER, MK_ESC, MK_BACK };
 void input_init(void);
 void input_poll(void);
 void input_release_all(void);
+void input_spectrum_keys(int on);        // the Next's keyboard the Spectrum's way (or the Oric's)
+void input_pravetz(int on);              // the symbols as the Pravetz 8D types them
+void input_membrane_release(void);       // every key the Next's keyboard holds let go
 void input_key(uint16_t k, int down);    // a key to the Oric (code | 0x100 for E0)
 void input_tap(uint16_t k);              // pressed, then let go
 int  input_menu_key(void);
