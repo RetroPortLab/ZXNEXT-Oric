@@ -50,9 +50,10 @@ static uint8_t joyif = 2;        // joystick interface: 0 none, 1 PASE, 2 IJK
 static uint8_t mdpad = 1;        // Mega Drive pads
 static uint8_t joyswap;          // player 1 on the right-hand port
 static uint8_t kb_oric;          // the Next's keyboard the Oric's way (as up to 0.5), not the Spectrum's
-static uint8_t fire_btn;         // the pad button that is Fire: B C Z Y X A Start Mode
-static const uint16_t key_default[8] = { 0, 0x029, 0, 0, 0, 0x05A, 0, 0 };   // C Space, A Return
-static uint16_t pad_key[8] = { 0, 0x029, 0, 0, 0, 0x05A, 0, 0 };
+#define NO_FIRE 8
+static uint8_t fire_btn;         // the pad button that is Fire: B C Z Y X A Start Mode, or NO_FIRE
+static const uint16_t key_default[PAD_BTNS] = { [1] = 0x029, [5] = 0x05A };   // C Space, A Return
+static uint16_t pad_key[PAD_BTNS] = { [1] = 0x029, [5] = 0x05A };   // (0.8: the directions too)
 static uint8_t hdmi720 = 1;      // a new install starts at 720p
 static uint8_t aspect43 = 1;     // 720p: 4 x 3 pixels (the shape a TV gave them) or 3 x 3
 static uint8_t scanlines;
@@ -76,7 +77,7 @@ static int hex_(const char *v) { int n = 0; for (;; v++) { int c = tolower(*v); 
 static const struct { const char *key; uint8_t *v; uint8_t max; } cfg_num[] = {
 	{ "tape_loading", &tape_mode, 2 }, { "tape_autorun", &autorun, 1 }, { "tape_sound", &tape_vol, 2 },
 	{ "disk_controller", &fdc, 2 }, { "disk_writes", &disk_write, 1 }, { "joystick_interface", &joyif, 2 },
-	{ "megadrive_pads", &mdpad, 1 }, { "swap_ports", &joyswap, 1 }, { "fire_button", &fire_btn, 7 },
+	{ "megadrive_pads", &mdpad, 1 }, { "swap_ports", &joyswap, 1 }, { "fire_button", &fire_btn, NO_FIRE },
 	{ "aspect43", &aspect43, 1 }, { "scanlines", &scanlines, 3 }, { "sound", &stereo, 2 }, { "lowpass", &lowpass, 2 },
 	{ "hdmi_audio", &hdmi_audio, 1 }, { "autoload", &autoload, 1 }, { "next_keyboard_oric", &kb_oric, 1 },
 	{ "last", &last_kind, 255 },
@@ -89,7 +90,7 @@ static void cfg_save(void)
 	if (f_open(&fl, cfg_name(), FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) return;
 	snprintf_(line, sizeof(scratch), "model=%s\nhdmi_video=%s\nvga=%s\npad_keys=", model_cfg[model], hdmi720 ? "720p" : "480p",
 	          vga_mode == 1 ? "31k" : vga_mode == 2 ? "15k" : "auto");
-	for (int i = 0; i < 8; i++) { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, "%x%s", pad_key[i], i < 7 ? "," : "\n"); }
+	for (int i = 0; i < PAD_BTNS; i++) { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, "%x%s", pad_key[i], i < PAD_BTNS - 1 ? "," : "\n"); }
 	for (int s = 0; s < PICKS; s++) { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, "%s=%s\n", pick_key[s], path_[s]); }
 	for (unsigned i = 0; i < CFG_NUMS; i++) { int l = strlen(line); snprintf_(line + l, sizeof(scratch) - l, "%s=%u\n", cfg_num[i].key, *cfg_num[i].v); }
 	f_write(&fl, line, strlen(line), &n);
@@ -138,7 +139,7 @@ static __attribute__((noinline)) void cfg_load(void)
 			else if (!strcmp(l, "hdmi_video")) hdmi720 = !strcmp(v, "720p");
 			else if (!strcmp(l, "vga")) vga_mode = !strcmp(v, "31k") ? 1 : !strcmp(v, "15k") ? 2 : 0;
 			else if (!strcmp(l, "pad_keys")) {
-				for (int i = 0; i < 8 && *v; i++) { pad_key[i] = hex_(v) & 0x1FF; while (*v && *v != ',') v++; if (*v) v++; }
+				for (int i = 0; i < PAD_BTNS && *v; i++) { pad_key[i] = hex_(v) & (KEY_SHIFT | KEY_CTRL | 0x1FF); while (*v && *v != ',') v++; if (*v) v++; }
 			}
 			else {
 				for (int s = 0; s < PICKS; s++) if (!strcmp(l, pick_key[s])) strlcpy_(path_[s], v, PATH_LEN);
@@ -174,8 +175,13 @@ static void core_write(void)
 	if (osd_visible()) c |= CC_JOYOFF;
 	cfg_shadow = c;
 	CORE_CFG = c;
-	CORE_CFG2 = 1u << (fire_btn & 7);
-	input_pad_keys(pad_key);
+	uint16_t keys[PAD_BTNS];
+	uint32_t c2 = fire_btn < NO_FIRE ? 1u << fire_btn : 0;
+	memcpy(keys, pad_key, sizeof(keys));
+	if (fire_btn < NO_FIRE) keys[fire_btn] = 0;       // Fire is only Fire
+	for (int b = 8; b < PAD_BTNS; b++) if (keys[b]) c2 |= 1u << b;   // a key, so not the joystick's
+	CORE_CFG2 = c2;
+	input_pad_keys(keys);
 	input_spectrum_keys(!kb_oric);
 	input_pravetz(model == 2);
 }
@@ -491,16 +497,18 @@ static void win_start(const char *name)
 }
 
 // ------------------------------------------------------------ menu
-enum { M_MAIN, M_FILES, M_MACH, M_CTRL, M_VIDEO, M_SOUND };
+enum { M_MAIN, M_FILES, M_MACH, M_CTRL, M_PADS, M_VIDEO, M_SOUND };
 enum { MI_TAPE, MI_DISKA, MI_DISKB, MI_SNA, MI_SAVE, MI_LOAD, MI_RESET, MI_MACH, MI_CTRL, MI_VIDEO, MI_SOUND, MI_AUTO, MI_EXIT, MAIN_ITEMS };
 enum { HI_MODEL, HI_TAPE, HI_AUTORUN, HI_TVOL, HI_REWIND, HI_FDC, HI_DWRITE, HI_BACK, MACH_ITEMS };
-enum { CI_JOYIF, CI_MDPAD, CI_SWAP, CI_NKB, CI_FIRE, CI_KEY0, CI_DEFAULT = CI_KEY0 + 7, CI_BACK, CTRL_ITEMS };
+enum { CI_JOYIF, CI_MDPAD, CI_SWAP, CI_NKB, CI_FIRE, CI_PADS, CI_DEFAULT, CI_BACK, CTRL_ITEMS };
+enum { PI_BACK = PAD_BTNS, PADS_ITEMS };
 enum { VI_HDMI, VI_SHAPE, VI_SCAN, VI_VGA, VI_BACK, VIDEO_ITEMS };
 enum { SI_STEREO, SI_LOWPASS, SI_AUDIO, SI_BACK, SOUND_ITEMS };
 static const uint8_t item_pick[4] = { P_TAPE, P_DISKA, P_DISKB, P_SNA };
 
 static int scroll_t, scroll_on;
-static int learning;              // the Controls page waits: 1 a pad button for Fire, 2 a key for a pad button
+static int learning;              // 1: the Controls page waits for a pad button for Fire, 2: the Pad buttons page for a key
+static uint8_t learn_bad;         // the key pressed isn't one of the Oric's
 static const char *scrolled(const char *s, int room)
 {
 	int max = (int)strlen(s) - room;
@@ -536,37 +544,37 @@ static const char *const tape_names[3] = { "fast", "ultra fast", "real time" };
 static const char *const vol_names[3] = { "off", "low", "high" };
 static const char *const fdc_names[3] = { "automatic", "off", "on" };
 static const char *const joyif_names[3] = { "none", "PASE", "IJK" };
-static const char *const btn_names[8] = { "B", "C", "Z", "Y", "X", "A", "Start", "Mode" };
+static const char *const btn_names[PAD_BTNS] = { "Button B", "Button C", "Button Z", "Button Y", "Button X", "Button A", "Start", "Mode",
+                                                 "Right", "Left", "Down", "Up" };
 static const char *const stereo_names[3] = { "mono", "stereo (ABC)", "stereo (ACB)" };
 static const char *const lp_names[3] = { "off", "light", "strong" };
-// the Controls page's buttons, in the order shown
-static const uint8_t ctrl_btn[7] = { 0, 1, 5, 4, 3, 2, 6 };   // B C A X Y Z Start
+// the Pad buttons page's buttons, in the order shown
+static const uint8_t ctrl_btn[PAD_BTNS] = { 11, 10, 9, 8, 0, 1, 5, 4, 3, 2, 6, 7 };   // Up Down Left Right B C A X Y Z Start Mode
 
-// a PS/2 code's name, for the Controls page
+// a key's name, for the Pad buttons page; 0 if it does nothing on the Oric
+// (rtl/keyboard.sv, which doesn't look at E0, and rtl/savestate_hotkeys.v)
 static const char *key_name(uint16_t k)
 {
-	static char b[8];
-	switch (k) {
-	case 0:     return "none";
-	case 0x029: return "Space";
-	case 0x05A: case 0x15A: return "Return";
-	case 0x076: return "Esc";
-	case 0x014: return "Ctrl";
-	case 0x012: return "Left Shift";
-	case 0x059: return "Right Shift";
-	case 0x011: return "Funct";
-	case 0x066: return "Delete";
-	case 0x175: return "Up";
-	case 0x172: return "Down";
-	case 0x16B: return "Left";
-	case 0x174: return "Right";
-	}
+	static char b[20];
+	static const struct { uint8_t code; const char *name; } named[] = {
+		{ 0x29, "Space" }, { 0x5A, "Return" }, { 0x76, "Esc" }, { 0x14, "Ctrl" }, { 0x12, "Left Shift" }, { 0x59, "Right Shift" },
+		{ 0x11, "Funct" }, { 0x66, "Delete" }, { 0x71, "Delete" }, { 0x75, "Up arrow" }, { 0x72, "Down arrow" }, { 0x6B, "Left arrow" },
+		{ 0x74, "Right arrow" }, { 0x09, "Break (NMI)" }, { 0x78, "Reset" }, { 0x52, "\"" } };   // (the last on the Pravetz only)
+	static const uint8_t states[8] = { 0x05, 0x06, 0x04, 0x0C, 0x03, 0x0B, 0x83, 0x0A };         // F1-F8
 	static const uint8_t codes[36] = {
 		0x1C,0x32,0x21,0x23,0x24,0x2B,0x34,0x33,0x43,0x3B,0x42,0x4B,0x3A,0x31,0x44,0x4D,0x15,0x2D,
 		0x1B,0x2C,0x3C,0x2A,0x1D,0x22,0x35,0x1A,0x45,0x16,0x1E,0x26,0x25,0x2E,0x36,0x3D,0x3E,0x46 };
-	for (int i = 0; i < 36; i++) if (codes[i] == k) { b[0] = i < 26 ? 'A' + i : '0' + i - 26; b[1] = 0; return b; }
-	snprintf_(b, sizeof(b), "key %x", k);
-	return b;
+	const char *n = 0;
+	char c = input_key_char(k & (KEY_SHIFT | KEY_CTRL | 0xFF)), one[2] = { 0, 0 };
+	uint8_t code = (uint8_t)k;
+	if (c) k = 0;                               // (its Shift is part of the symbol)
+	else c = input_key_char(code);
+	for (int i = 0; i < 36 && !c; i++) if (codes[i] == code) c = i < 26 ? 'A' + i : '0' + i - 26;
+	if (c) { one[0] = c; n = one; }
+	for (unsigned i = 0; i < sizeof(named) / sizeof(named[0]) && !n; i++) if (named[i].code == code) n = named[i].name;
+	if (n) { snprintf_(b, sizeof(b), "%s%s", k & KEY_SHIFT ? "Shift + " : k & KEY_CTRL ? "Ctrl + " : "", n); return b; }
+	for (int i = 0; i < 8; i++) if (states[i] == code && !(k & 0x100)) { snprintf_(b, sizeof(b), "%s state %d", i < 4 ? "Save" : "Load", (i & 3) + 1); return b; }
+	return 0;
 }
 
 static void draw_menu(void)
@@ -623,19 +631,26 @@ static void draw_menu(void)
 		osd_item(1 + CI_MDPAD, IC_JOYSTICK, "Mega Drive pads", mdpad ? "on" : "off", menu_sel == CI_MDPAD, 1);
 		osd_item(1 + CI_SWAP,  IC_JOYSTICK, "Player 1", joyswap ? "right port" : "left port", menu_sel == CI_SWAP, 1);
 		osd_item(1 + CI_NKB,   IC_KEYBOARD, "Next keyboard", kb_oric ? "Oric" : "Spectrum", menu_sel == CI_NKB, 1);
-		osd_item(1 + CI_FIRE,  IC_JOYSTICK, "Fire button", learning == 1 ? "press a button" : btn_names[fire_btn & 7], menu_sel == CI_FIRE, 0);
-		for (int i = 0; i < 7; i++) {
-			int b = ctrl_btn[i], sel = menu_sel == CI_KEY0 + i;
-			snprintf_(v, sizeof(v), "Button %s", btn_names[b]);
-			osd_item(1 + CI_KEY0 + i, IC_KEYBOARD, v, (sel && learning == 2) ? "press a key" : b == fire_btn ? "Fire" : key_name(pad_key[b]), sel, 0);
-			if (!mdpad && b >= 2) osd_style(1 + CI_KEY0 + i, ST_DIM);
-		}
+		osd_item(1 + CI_FIRE,  IC_JOYSTICK, "Fire", learning == 1 ? "press a button" : fire_btn < NO_FIRE ? btn_names[fire_btn] : "none", menu_sel == CI_FIRE, 0);
+		osd_item(1 + CI_PADS,  IC_KEYBOARD, "Pad buttons as keys", 0, menu_sel == CI_PADS, 0);
 		osd_item(1 + CI_DEFAULT, IC_RESET, "Default buttons", 0, menu_sel == CI_DEFAULT, 0);
 		osd_item(1 + CI_BACK, IC_EXIT, "Back", 0, menu_sel == CI_BACK, 0);
-		osd_rule(1 + CI_NKB); osd_rule(1 + CI_FIRE); osd_rule(1 + CI_KEY0 + 6);
-		draw_footer(learning == 1 ? "Press the pad button for Fire" : learning == 2 ? "Press the key for this button" :
-		            menu_sel >= CI_KEY0 && menu_sel < CI_DEFAULT ? "Enter set   \x1e none" :
-		            menu_sel == CI_FIRE ? "Enter, then press a pad button" : menu_sel >= CI_DEFAULT ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", 0);
+		osd_rule(1 + CI_NKB); osd_rule(1 + CI_DEFAULT);
+		draw_footer(learning == 1 ? "Press the pad button for Fire" : menu_sel == CI_FIRE ? "Enter, press a button  \x1e none" :
+		            menu_sel > CI_FIRE ? "Enter select   Esc back" : "\x1e \x1f change   Esc back", 0);
+	}
+	else if (menu_mode == M_PADS) {
+		draw_title("Pad buttons");
+		for (int i = 0; i < PAD_BTNS; i++) {
+			int b = ctrl_btn[i], sel = menu_sel == i;
+			const char *n = sel && learning == 2 ? "press a key" : b < NO_FIRE && b == fire_btn ? "Fire" : pad_key[b] ? key_name(pad_key[b]) : b >= 8 ? "joystick" : "none";
+			osd_item(1 + i, b >= 8 ? IC_JOYSTICK : IC_KEYBOARD, btn_names[b], n ? n : "none", sel, 0);
+			if (!mdpad && b >= 2 && b < 8 && !sel) osd_style(1 + i, ST_DIM);
+		}
+		osd_item(1 + PI_BACK, IC_EXIT, "Back", 0, menu_sel == PI_BACK, 0);
+		osd_rule(4); osd_rule(PAD_BTNS);
+		draw_footer(learning == 2 ? (learn_bad ? "Not an Oric key: try another" : "Press the key for this button") : menu_sel == PI_BACK ? "Enter select   Esc back" :
+		            ctrl_btn[menu_sel] >= 8 ? "Enter set a key   \x1e joystick" : "Enter set a key   \x1e none", learn_bad);
 	}
 	else if (menu_mode == M_VIDEO) {
 		int rgb = vga_rgb(), m720 = hdmi720 && !rgb;
@@ -691,7 +706,7 @@ static void draw_menu(void)
 static void menu_open(void)
 {
 	input_release_all();
-	menu_mode = M_MAIN; menu_sel = 0; learning = 0;
+	menu_mode = M_MAIN; menu_sel = 0; learning = 0; learn_bad = 0;
 	osd_show(1);
 	core_write();               // (the joysticks held off)
 	draw_menu();
@@ -699,7 +714,7 @@ static void menu_open(void)
 
 static void menu_close(void)
 {
-	learning = 0;
+	learning = learn_bad = 0;
 	input_pad_learn(0); input_learn_key(0);
 	osd_show(0);
 	core_write();
@@ -797,29 +812,36 @@ static __attribute__((noinline)) void menu_key(int k)
 			break;
 		}
 	}
-	else if (menu_mode == M_CTRL) {
-		int d = k == MK_LEFT ? -1 : 1;
+	else if (menu_mode == M_CTRL || menu_mode == M_PADS) {
+		int d = k == MK_LEFT ? -1 : 1, items = menu_mode == M_CTRL ? CTRL_ITEMS : PADS_ITEMS;
 		if (learning) {
 			// (Esc stops waiting; anything else is ignored until the press comes)
-			if (k == MK_ESC || k == MK_BACK) { learning = 0; input_pad_learn(0); input_learn_key(0); }
+			if (k == MK_ESC || k == MK_BACK) { learning = learn_bad = 0; input_pad_learn(0); input_learn_key(0); }
 			draw_menu();
 			return;
 		}
 		switch (k) {
-		case MK_UP:   menu_sel = (menu_sel + CTRL_ITEMS - 1) % CTRL_ITEMS; break;
-		case MK_DOWN: menu_sel = (menu_sel + 1) % CTRL_ITEMS; break;
-		case MK_ESC: case MK_BACK: menu_mode = M_MAIN; menu_sel = MI_CTRL; break;
+		case MK_UP:   menu_sel = (menu_sel + items - 1) % items; break;
+		case MK_DOWN: menu_sel = (menu_sel + 1) % items; break;
+		case MK_ESC: case MK_BACK:
+			if (menu_mode == M_PADS) { menu_mode = M_CTRL; menu_sel = CI_PADS; }
+			else { menu_mode = M_MAIN; menu_sel = MI_CTRL; }
+			break;
 		case MK_LEFT: case MK_RIGHT: case MK_ENTER:
-			if (menu_sel == CI_JOYIF)      joyif = (joyif + (d < 0 ? 2 : 1)) % 3;
+			if (menu_mode == M_PADS) {
+				if (menu_sel == PI_BACK) { if (k == MK_ENTER) { menu_mode = M_CTRL; menu_sel = CI_PADS; } break; }
+				int b = ctrl_btn[menu_sel];
+				if (k == MK_ENTER) { learning = 2; learn_bad = 0; input_learn_key(1); break; }
+				if (k != MK_LEFT) break;
+				pad_key[b] = 0;
+				if (b == fire_btn) fire_btn = NO_FIRE;   // (NO_FIRE is Right's number too: no harm here)
+			}
+			else if (menu_sel == CI_JOYIF) joyif = (joyif + (d < 0 ? 2 : 1)) % 3;
 			else if (menu_sel == CI_MDPAD) mdpad = !mdpad;
 			else if (menu_sel == CI_SWAP)  joyswap = !joyswap;
 			else if (menu_sel == CI_NKB)   { input_membrane_release(); kb_oric = !kb_oric; }
-			else if (menu_sel == CI_FIRE)  { if (k == MK_ENTER) { learning = 1; input_pad_learn(1); } }
-			else if (menu_sel >= CI_KEY0 && menu_sel < CI_DEFAULT) {
-				int b = ctrl_btn[menu_sel - CI_KEY0];
-				if (k == MK_ENTER) { learning = 2; input_learn_key(1); }
-				else if (k == MK_LEFT) pad_key[b] = 0;
-			}
+			else if (menu_sel == CI_FIRE)  { if (k == MK_ENTER) { learning = 1; input_pad_learn(1); } else if (k == MK_LEFT) fire_btn = NO_FIRE; }
+			else if (menu_sel == CI_PADS)  { if (k != MK_LEFT) { menu_mode = M_PADS; menu_sel = 0; } break; }
 			else if (menu_sel == CI_DEFAULT) { if (k == MK_ENTER) { memcpy(pad_key, key_default, sizeof(pad_key)); fire_btn = 0; } }
 			else if (k == MK_ENTER) { menu_mode = M_MAIN; menu_sel = MI_CTRL; }
 			core_write(); cfg_save();
@@ -955,7 +977,7 @@ static void joy_menu_poll(void)
 	}
 }
 
-// what the Controls page waits for: a pad button (Fire) or a key
+// what the menu waits for: a pad button (Fire) or a key
 static void learn_poll(void)
 {
 	if (learning == 1) {
@@ -966,10 +988,13 @@ static void learn_poll(void)
 	else if (learning == 2) {
 		int k = input_learnt_key();
 		if (!k) return;
-		pad_key[ctrl_btn[menu_sel - CI_KEY0]] = k == 0x200 ? 0 : k;
+		if (!key_name(k)) { learn_bad = 1; input_learn_key(1); draw_menu(); return; }
+		int b = ctrl_btn[menu_sel];
+		pad_key[b] = k;
+		if (b == fire_btn) fire_btn = NO_FIRE;       // this button is a key now
 	}
 	else return;
-	learning = 0;
+	learning = learn_bad = 0;
 	core_write(); cfg_save();
 	draw_menu();
 }

@@ -23,10 +23,14 @@ int  input_take_menu_toggle(void);
 int  input_take_reset(void);
 void input_pads(int on);                 // the pads' buttons give their keys
 int  input_pads_held(void);              // Start + Z still held after opening the menu
-void input_pad_keys(const uint16_t *keys);   // a key for each button: B C Z Y X A Start Mode
+#define PAD_BTNS  12                     // B C Z Y X A Start Mode, then right left down up
+#define KEY_SHIFT 0x8000                 // a pad's key, or one learnt: with Shift
+#define KEY_CTRL  0x4000                 // ... with CTRL
+void input_pad_keys(const uint16_t *keys);   // a key for each button (PAD_BTNS)
+char input_key_char(uint16_t k);         // the symbol a key types on this model, or 0
 void input_pad_learn(int on);            // the next pad button pressed is remembered
 int  input_pad_learnt(void);             // that button (0-7), or -1
 void input_learn_key(int on);            // the next key pressed (menu open) is remembered
-int  input_learnt_key(void);             // that key (0x200: none / cleared), or 0
+int  input_learnt_key(void);             // that key (with KEY_SHIFT or KEY_CTRL), or 0
 
 #endif

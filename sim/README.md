@@ -17,5 +17,10 @@
 - `keys_test.py`, `keys_test.c`: every key of the Next's keyboard with each
   shift, through the real `fw/input.c`, the matrix in `rtl/keyboard.sv` and the
   ROMs' key tables, for the three models.
+- `pads_test.py`, `pads_test.c`: the pads' buttons and directions as keys: learnt
+  from either keyboard, pressed, let go and named, and every key the core knows
+  accepted by the menu.
+- `padmenu_test.py`, `padmenu_test.c`: the real menu worked through the Controls
+  and Pad buttons pages, with the settings file (`show` prints the pages).
 - `tbv.v`, `hdmi_stub.v`: Icarus bench of `next/video_oric.v` with a test
   pattern, checking the 480p scaling.

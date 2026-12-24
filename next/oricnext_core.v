@@ -40,7 +40,8 @@
 //   [24]    with [15]: the tape in the file cache has got longer (a program
 //           was saved on it): only its end changes, nothing is rewound
 // core_cfg2 (register 0x2D): [7:0] the pad buttons that are Fire, a bit
-//   each: B, C, A, X, Y, Z, Start, Mode
+//   each: B, C, Z, Y, X, A, Start, Mode; [11:8] (0.8) the directions that
+//   give a key, so aren't the joystick's: right, left, down, up
 //
 // core_status (register 0x1D): [7:0] the save state message (MiSTer's
 //   info: 1..4 saved, 5..8 restored, 9 empty), [8] toggles with each,
@@ -240,7 +241,8 @@ assign uart_tx = md_en ? joy_p7 : soc_uart_tx;
 // ------------------------------------------------------------------ settings
 reg [31:0] status = 0;
 reg  [7:0] fire_mask = 8'h01;
-always @(posedge clk_sys) begin status <= core_cfg; fire_mask <= core_cfg2[7:0]; end
+reg  [3:0] dir_keys = 0;
+always @(posedge clk_sys) begin status <= core_cfg; fire_mask <= core_cfg2[7:0]; dir_keys <= core_cfg2[11:8]; end
 wire [1:0] rom_sel;
 wire       run              = status[0];
 wire [1:0] model            = status[2:1];
@@ -267,11 +269,11 @@ wire       tape_mode_ultra  = (tape_load_mode == 2'd1) & ~oric1;
 wire       tape_mode_off    = (tape_load_mode >= 2'd2);
 
 // the joysticks as MiSTer's: [0] right, [1] left, [2] down, [3] up, [4] fire
-function [7:0] mister_joy(input [5:0] j, input [5:0] e, input [7:0] mask);
-	mister_joy = {3'd0, |({e[5], e[4], e[3], e[2], e[1], e[0], j[5], j[4]} & mask), j[3], j[2], j[1], j[0]};
+function [7:0] mister_joy(input [5:0] j, input [5:0] e, input [7:0] mask, input [3:0] keys);
+	mister_joy = {3'd0, |({e[5], e[4], e[3], e[2], e[1], e[0], j[5], j[4]} & mask), j[3:0] & ~keys};
 endfunction
-wire [7:0] joystick_0 = joy_off ? 8'd0 : joyswap ? mister_joy(joy_r, ext_r, fire_mask) : mister_joy(joy_l, ext_l, fire_mask);
-wire [7:0] joystick_1 = joy_off ? 8'd0 : joyswap ? mister_joy(joy_l, ext_l, fire_mask) : mister_joy(joy_r, ext_r, fire_mask);
+wire [7:0] joystick_0 = joy_off ? 8'd0 : joyswap ? mister_joy(joy_r, ext_r, fire_mask, dir_keys) : mister_joy(joy_l, ext_l, fire_mask, dir_keys);
+wire [7:0] joystick_1 = joy_off ? 8'd0 : joyswap ? mister_joy(joy_l, ext_l, fire_mask, dir_keys) : mister_joy(joy_r, ext_r, fire_mask, dir_keys);
 
 // ------------------------------------------------------------------ downloads (MiSTer's ioctl)
 // The firmware writes a tape or snapshot file straight into the file cache

@@ -1,4 +1,4 @@
-# ZXNEXT-Oric v0.7
+# ZXNEXT-Oric v0.8
 
 An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, board Issue 5).
 
@@ -10,7 +10,7 @@ An Oric Atmos and Oric-1 (and the Pravetz 8D) for the ZX Spectrum Next (KS3, boa
 - **Snapshots and save states:** load `.sna` snapshots, and keep four save states for each game on the SD card.
 - **Picture:** HDMI at 720p or 480p (TV 4:3 shape or sharp square pixels, with scanlines if you like), VGA, or 15 kHz RGB for a TV.
 - **Sound:** mono or stereo, a low-pass filter for a softer sound, over HDMI and the Next's audio out.
-- **Controls:** the Next's keyboard or a PS/2 keyboard; Atari joysticks or Mega Drive pads, working as the IJK or PASE joystick interface, with any pad button able to press a key.
+- **Controls:** the Next's keyboard or a PS/2 keyboard; Atari joysticks or Mega Drive pads, working as the IJK or PASE joystick interface, with any button or direction on the pad able to press any Oric key.
 - **Menu:** pick tapes, disks and snapshots from both SD cards, from folders of any size. Your settings and your last game are remembered.
 
 ## Installing
@@ -37,12 +37,20 @@ Some disks don't hold the disk system (Sedoric) themselves, and starting from on
 - **Save state / Load state:** left and right choose the slot (1 to 4), Enter saves or loads it. A tape, disk or snapshot must be loaded first. The save states are kept in `\oric\saves` on the SD card.
 - **Reset the Oric**
 - **Machine:** the model (Oric Atmos, Oric-1, Pravetz 8D), how tapes load (fast, ultra fast or real time), tape autorun, the tape's sound, rewind the tape (the Oric-1 looks for a named program forwards only, so rewind first if it is earlier on the tape), the disk controller (automatic, off or on), and whether disks can be written to.
-- **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, how the Next's keyboard types (Spectrum or Oric, see below), the Fire button (press Enter, then the pad button you want), and a key for each other pad button (press Enter, then the key; left clears it). Default buttons puts them back: B is Fire, C is Space, A is Return.
+- **Controls:** the joystick interface (IJK, PASE or none), Mega Drive pads on or off, which port is player 1, how the Next's keyboard types (Spectrum or Oric, see below), the Fire button (press Enter, then the pad button you want; left for none), and **Pad buttons as keys** (see below). Default buttons puts everything back: the directions are the joystick, B is Fire, C is Space, A is Return.
 - **Picture:** HDMI at 720p or 480p, the picture's shape at 720p (TV 4:3 or sharp, square pixels), scanlines, and the VGA connector (as the Next is set up, 31 kHz, or 15 kHz RGB).
 - **Sound:** mono or stereo (ABC or ACB, how the three sound channels are spread), a low-pass filter for a softer sound, and HDMI sound on or off.
 - **At start:** the last game (the core loads your last tape or snapshot, and your disks, when it starts) or BASIC.
 
 The core remembers your settings, tapes and disks for next time.
+
+**Playing keyboard games with a pad:** in **Controls > Pad buttons as keys**, any button and any direction (Up, Down, Left, Right, B, C, A, X, Y, Z, Start, Mode) can press any key of the Oric.
+- Choose the button in the list, press Enter, then press the key you want on the keyboard. Symbols that need SHIFT work too.
+- Left takes the key away again: a direction goes back to being the joystick, and a button does nothing.
+- A direction with a key no longer moves the joystick, so a game sees only the key. Giving the Fire button a key makes it that key instead of Fire.
+- For SHIFT or CTRL by itself on the Next's keyboard, press and let go of CAPS SHIFT or SYMBOL SHIFT.
+- F1 to F8 on a PS/2 keyboard (EXTEND held + 1 to 8 on the Next's) put saving and loading states on a button.
+- An Atari joystick has the directions and buttons B and C. Both ports use the same keys.
 
 **Saving programs with `CSAVE`:**
 - With no tape in, `CSAVE"HELLO"` makes a new tape, `HELLO.tap`, in the `oric` folder. If there already is one, the new one is `HELLO_2.tap`: nothing is written over. To load it again, choose it in the menu.

@@ -48,7 +48,7 @@
 #define SRAM_RD     REG(0x2B)   // write: read the word at DL_ADDR; read: the word (the address steps)
 #define DL_LAST     REG(0x2C)   // a download's last byte
 #define CORE_STAT3  REG(0x28)   // [17:0] bytes the Oric has saved to tape, counting round SRAM_SAVE
-#define CORE_CFG2   REG(0x2D)   // [7:0] the pad buttons that are Fire
+#define CORE_CFG2   REG(0x2D)   // [7:0] the pad buttons that are Fire, [11:8] the directions that give keys (right left down up)
 
 #define BTN_DRIVE  (1u << 16)   // "Drive" / DivMMC button
 #define BTN_NMI    (1u << 17)   // NMI / Multiface button

@@ -6,12 +6,12 @@ rem \machines\oric (made if missing, with its core.cfg and core.nxi), and
 rem makes \oric for the ROMs, tapes, disks and snapshots.
 rem The BASIC ROMs aren't in the release (0.4): users supply their own.
 rem A card here gets them from sdcard\oric if they are there and the card has none.
-rem This file is named for the version (build_all_0.7.bat now) and is renamed
+rem This file is named for the version (build_all_0.8.bat now) and is renamed
 rem with every one.
 rem It also makes a release named after ..\VERSION (0.7: the one place it is
 rem written; corever checks the .bit's version first, NextCores\tools_misc\corever):
-rem release\ZXNEXT-Oric v0.7\ (the files as they go on the SD card) and
-rem release\ZXNEXT-Oric v0.7.zip.
+rem release\ZXNEXT-Oric v0.8\ (the files as they go on the SD card) and
+rem release\ZXNEXT-Oric v0.8.zip.
 rem Vivado's output goes to vivado\build\vivado.log too.
 rem If the build fails, vivado\build\utilization_synth_hier.rpt says how
 rem big each part came out (it is written before placing).
@@ -31,7 +31,7 @@ if not defined VIV (
 )
 echo Vivado: !VIV!
 
-rem ---- the release name: ..\VERSION (0.7 -> ZXNEXT-Oric v0.7: every release
+rem ---- the release name: ..\VERSION (0.8 -> ZXNEXT-Oric v0.8: every release
 rem zip is ZXNEXT-<Machine> v<version>.zip)
 set VER=
 if exist "..\VERSION" set /p VER=<"..\VERSION"

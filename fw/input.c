@@ -9,7 +9,8 @@
 // the save state keys (rtl/savestate_hotkeys.v).
 //
 // The joysticks go to the core directly (as the PASE or IJK interface);
-// their other buttons can each be given a key (the menu's Controls page).
+// any button or direction can be given a key instead (the menu's Pad buttons
+// page).
 //
 // (NEXTMacPlus's input.c, without the mouse.)
 //
@@ -77,8 +78,8 @@ static char key_chr(uint8_t c)
 	return 0;
 }
 
-// a key being learnt for a pad button (the Controls page): the next key
-// pressed, of either keyboard
+// a key being learnt for a pad button (the Pad buttons page): the next
+// key pressed, of either keyboard
 static int learn_key;
 static uint16_t learnt;
 void input_learn_key(int on) { learn_key = on; learnt = 0; }
@@ -89,7 +90,7 @@ static void key_event(uint16_t k, int down)
 {
 	if (osd_visible()) {
 		if (!down) return;
-		if (learn_key) { learnt = k ? k : 0x200; learn_key = 0; return; }
+		if (learn_key) { learnt = k; learn_key = 0; return; }
 		switch (k) {
 		case 0x175: menu_push(MK_UP); break;
 		case 0x172: menu_push(MK_DOWN); break;
@@ -290,8 +291,8 @@ void input_pravetz(int on) { memb_pravetz = on; }
 
 #define CS_ K(0,0)
 #define SS_ K(7,1)
-#define SH_ 0x8000                      // (with Shift)
-#define CT_ 0x4000                      // (with CTRL)
+#define SH_ KEY_SHIFT
+#define CT_ KEY_CTRL
 #define KSHIFT 0x012
 #define KCTRL  0x014
 #define KFUNCT 0x011
@@ -347,6 +348,13 @@ static uint16_t sym_code(char c)
 	return 0;
 }
 
+char input_key_char(uint16_t k)
+{
+	for (unsigned n = 0; n < sizeof(sym_key) / sizeof(sym_key[0]); n++)
+		if ((memb_pravetz ? sym_key[n].prav : sym_key[n].oric) == k) return sym_key[n].c;
+	return 0;
+}
+
 // the key alone (0: none): letters, digits, Enter, Space
 static uint16_t plain_map(int i) { return i == CS_ || i == SS_ || i % 7 >= 5 ? 0 : memb_map[i]; }
 
@@ -388,6 +396,7 @@ static void added_key(int i, int down)
 static void sent_key(int i, uint16_t a, int down)
 {
 	if (!a) return;
+	if (down && learn_key && osd_visible()) { learnt = a; learn_key = 0; return; }   // (its Shift too)
 	if (down) {
 		if ((a & (SH_ | CT_)) && !osd_visible()) { memb_added[i] = a & SH_ ? 1 : 2; added_key(i, 1); }
 		key_event(a & 0x1FF, 1);
@@ -398,10 +407,20 @@ static void sent_key(int i, uint16_t a, int down)
 static void memb_forget(void) { memset(memb_added, 0, sizeof(memb_added)); added_n[0] = added_n[1] = 0; }
 
 static uint8_t ext_wait, ext_used, ext_was;
+static uint8_t shift_alone;             // 1 CAPS SHIFT, 2 SYMBOL SHIFT: down, and nothing with it
 
 static void membrane_spectrum(const uint32_t *m, const uint32_t *ch)
 {
 	int cs = bit_(m, CS_), ss = bit_(m, SS_);
+	// a key being learnt for a pad button: CAPS SHIFT pressed and let go by
+	// itself is SHIFT, SYMBOL SHIFT CTRL (as in the Oric's way)
+	int held = ones_(m[0]) + ones_(m[1]);
+	if (held > 1) shift_alone = 0;
+	else if (held) shift_alone = !learn_key ? 0 : cs ? 1 : ss ? 2 : 0;
+	else if (shift_alone) {
+		if (learn_key) { learnt = shift_alone == 1 ? KSHIFT : KCTRL; learn_key = 0; }
+		shift_alone = 0;
+	}
 	int chord = cs && ss, ext_now = bit_(m, K(0,5)) || chord;
 	if (ext_now && !ext_was) ext_used = 0;
 	if (!ext_now && ext_was && !ext_used) ext_wait = 1;
@@ -472,12 +491,14 @@ static void membrane_poll(void)
 
 // ------------------------------------------------------------ the pads' buttons as keys
 // The buttons, a bit each: B, C, Z, Y, X, A, Start, Mode (the order of
-// core_cfg2's Fire mask).  Each can be given a key; those that are Fire go
-// to the core directly.  Start + Z on a 6-button pad opens the menu, and
-// nothing goes to the Oric until every button is up again.
-static uint16_t pad_key[8];
+// core_cfg2's Fire mask), then right, left, down, up.  Each can be given a
+// key; those that are Fire, and the directions without one, go to the core
+// directly.  Start + Z on a 6-button pad opens the menu, and nothing goes to
+// the Oric until every button is up again.
+static uint16_t pad_key[PAD_BTNS];
+static uint16_t pad_sent[2][PAD_BTNS];   // the key each button holds down
 static uint8_t pad_on;            // the pads' buttons are read (not while the menu is open)
-static uint8_t pads_prev[2];
+static uint16_t pads_prev[2];
 static uint8_t pads_hold;
 static uint8_t pad_learn;         // the Controls page waits for a button
 static int8_t  pad_learnt = -1;
@@ -486,31 +507,42 @@ void input_pad_keys(const uint16_t *keys) { memcpy(pad_key, keys, sizeof(pad_key
 void input_pad_learn(int on) { pad_learn = on; pad_learnt = -1; }
 int  input_pad_learnt(void) { int b = pad_learnt; pad_learnt = -1; return b; }
 
-static uint8_t pad_buttons(uint32_t raw, int port)
+static uint16_t pad_buttons(uint32_t raw, int port)
 {
 	uint32_t j = port ? (raw >> 11) & 0x3F : raw & 0x3F;
 	uint32_t e = port ? (raw >> 17) & 0x1F : (raw >> 6) & 0x1F;
 	uint32_t m = port ? (raw >> 23) & 1 : (raw >> 22) & 1;
-	// {Mode, Start, A, X, Y, Z, C, B}
-	return (uint8_t)(((j >> 4) & 3) | (e << 2) | (m << 7));
+	// {up, down, left, right, Mode, Start, A, X, Y, Z, C, B}
+	return (uint16_t)(((j >> 4) & 3) | (e << 2) | (m << 7) | ((j & 15) << 8));
+}
+
+// a button's key pressed (Shift or CTRL first) or let go (that last)
+static void pad_send(int p, int b, int down)
+{
+	uint16_t k = down ? pad_key[b] : pad_sent[p][b];
+	uint16_t mod = k & KEY_SHIFT ? KSHIFT : k & KEY_CTRL ? KCTRL : 0;
+	pad_sent[p][b] = down ? k : 0;
+	if (!k) return;
+	if (down && mod) input_key(mod, 1);
+	input_key(k, down);
+	if (!down && mod) input_key(mod, 0);
 }
 
 static void pads_release(void)
 {
 	for (int p = 0; p < 2; p++)
-		for (int b = 0; b < 8; b++)
-			if ((pads_prev[p] >> b) & 1 && pad_key[b]) input_key(pad_key[b], 0);
+		for (int b = 0; b < PAD_BTNS; b++) pad_send(p, b, 0);
 	pads_prev[0] = pads_prev[1] = 0;
 }
 
 static void pads_poll(void)
 {
 	uint32_t raw = JOY_RAW;
-	uint8_t now[2] = { pad_buttons(raw, 0), pad_buttons(raw, 1) };
+	uint16_t now[2] = { pad_buttons(raw, 0), pad_buttons(raw, 1) };
 	for (int p = 0; p < 2; p++) {
 		// Start + Z: the menu
 		if ((now[p] & 0x44) == 0x44 && (pads_prev[p] & 0x44) != 0x44) { hotkey_menu = 1; pads_hold = 1; }
-		uint8_t pressed = now[p] & ~pads_prev[p];
+		uint16_t pressed = now[p] & ~pads_prev[p] & 0xFF;
 		if (pad_learn && pressed) {
 			for (int b = 0; b < 8; b++) if ((pressed >> b) & 1) { pad_learnt = b; break; }
 			pad_learn = 0;
@@ -524,9 +556,9 @@ static void pads_poll(void)
 	}
 	if (!pad_on || osd_visible()) { pads_release(); pads_prev[0] = now[0]; pads_prev[1] = now[1]; return; }
 	for (int p = 0; p < 2; p++) {
-		uint8_t ch = now[p] ^ pads_prev[p];
-		for (int b = 0; b < 8; b++)
-			if ((ch >> b) & 1 && pad_key[b]) input_key(pad_key[b], (now[p] >> b) & 1);
+		uint16_t ch = now[p] ^ pads_prev[p];
+		for (int b = 0; b < PAD_BTNS; b++)
+			if ((ch >> b) & 1) pad_send(p, b, (now[p] >> b) & 1);
 		pads_prev[p] = now[p];
 	}
 }
